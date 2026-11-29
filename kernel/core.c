@@ -48,7 +48,10 @@ void kmain(BootInfo* info) {
         printf("\n@f[SLUB]: Could not init!");
         panic("slub: init failure");
     }
-    fpa_takeover(info);
+    if(!fpa_takeover(info)) {
+        printf("\n@f[FPA]: Could not init!");
+        panic("fpa: init failure");
+    }
     printf("\n@iGoing into hlt");
     while(1) __asm__ volatile("hlt");
 }

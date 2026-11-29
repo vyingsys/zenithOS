@@ -14,7 +14,7 @@ int format_hex(uint64_t value, int min_digits, char out[19]) {
     }
     while(value != 0) {
         uint8_t digit = value % 16;
-        out[pos] = (digit < 10) ? ('0' + digit) : (_CONFIG_STANDARD_HEX_FMT + (digit - 10));
+        out[pos] = (digit < 10) ? ('0' + digit) : (STANDARD_HEX_FMT + (digit - 10));
         pos--;
         value /= 16;
     }

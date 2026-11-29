@@ -52,15 +52,29 @@ ISO_FILE = boot.iso
 
 # BUILD VARIABLES
 FONT ?= vga
-
 ifeq ($(FONT),vga)
     KERNEL_CFLAGS += -DFONT_SELECTION=0
 else ifeq ($(FONT),8x8)
     KERNEL_CFLAGS += -DFONT_SELECTION=1
 else
-    $(error FONT non valido: $(FONT). Usa vga o 8x8)
+    $(error FONT not valid: $(FONT). Use vga or 8x8)
 endif
 
+HFMT ?= A
+ifneq ($(filter $(HFMT),A a),)
+    KERNEL_CFLAGS += -DSTANDARD_HEX_FMT="'$(HFMT)'"
+else
+    $(error HFMT not valid: $(HFMT). Use A or a)
+endif
+
+MAX_CPUS ?= 16
+$(intcmp $(MAX_CPUS),1,$(error MAX_CPUS must be in range 1..24))
+$(intcmp $(MAX_CPUS),24,,,$(error MAX_CPUS must be in range 1..24))
+KERNEL_CFLAGS += -DMAX_SUPPORTED_CPUS=$(MAX_CPUS)
+
+CONFIG = $(FONT) $(HFMT) $(MAX_CPUS)
+
+# =-= Compilation Rules =-=
 all: $(EFI_TARGET) $(KERNEL_TARGET)
 
 iso: all
@@ -111,7 +125,6 @@ $(KERNEL_ASM_OBJS): $(BUILD_DIR)/%.o: %.asm
 	@echo "[NASM KRN] $<"
 	@$(ASM) -f elf64 $< -o $@
 
-# Usato per SMP, non utilizzato per adesso
 # $(TRAMPOLINE_BIN): x64/smp/asm/trampoline.asm
 # 	@mkdir -p $(@D)
 # 	@echo "[NASM TR] $<"
@@ -123,16 +136,16 @@ $(KERNEL_ASM_OBJS): $(BUILD_DIR)/%.o: %.asm
 # 	@objcopy -I binary -O elf64-x86-64 -B i386:x86-64 $< $@
 
 .PHONY: FORCE
-.font.stamp: FORCE
-	@echo '$(FONT)' | cmp -s - $@ || echo '$(FONT)' > $@
+.config.stamp: FORCE
+	@echo '$(CONFIG)' | cmp -s - $@ || echo '$(CONFIG)' > $@
 
-$(KERNEL_C_OBJS): .font.stamp
+$(KERNEL_C_OBJS): .config.stamp
 
 KERNEL_CFLAGS += -MMD -MP
 EFI_CFLAGS    += -MMD -MP
 -include $(KERNEL_C_OBJS:.o=.d) $(BOOT_OBJS:.o=.d)
 
 clean:
-	rm -rf $(BUILD_DIR) $(ISO_DIR) $(ISO_FILE) .font.stamp
+	rm -rf $(BUILD_DIR) $(ISO_DIR) $(ISO_FILE) .config.stamp
 
 .PHONY: all iso flash clean

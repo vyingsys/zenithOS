@@ -2,10 +2,9 @@
 #ifndef __INTERNAL_COMPILE_CONFIG_H
 #define __INTERNAL_COMPILE_CONFIG_H
 
-/* This macro is used in every format value -> hex function.
- * Please check lib/numfmt.c for use
- */
-#define _CONFIG_STANDARD_HEX_FMT 'A'
+#ifndef STANDARD_HEX_FMT
+    #error "STANDARD_HEX_FMT not defined! Use make HFMT=A or make HFMT=a!"
+#endif
 
 #ifndef FONT_SELECTION
     #error "FONT_SELECTION not defined!"

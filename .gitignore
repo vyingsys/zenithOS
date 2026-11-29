@@ -1,0 +1,13 @@
+/build/
+/iso/
+/boot.iso
+/.font.stamp
+
+/compile_commands.json
+/.cache/
+
+*.swp
+*~
+.*
+!.gitignore
+/usb.sh

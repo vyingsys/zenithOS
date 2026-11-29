@@ -8,6 +8,7 @@
 #include <zos/string.h>
 #include <zos/sys/error.h>
 #include <zos/compile/limits.h>
+#include <zos/acpi.h>
 #include "sdt.h"
 #include "internal.h"
 
@@ -109,6 +110,10 @@ int acpi_init(uint64_t rsdp_phys) {
         return -EINVAL;
     }
     acpi_xsdt = (xsdt_t*)sdt;
+    if(madt_parse() < 0) {
+        printf("\n@f[ACPI]: Failed to parse MADT, is it valid?");
+        return -EINVAL;
+    }
     return 0;
 }
 

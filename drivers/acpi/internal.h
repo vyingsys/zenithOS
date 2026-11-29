@@ -6,5 +6,6 @@
 
 const sdt_t* acpi_find_table(const char* signature);
 void acpi_release_table(const sdt_t* table);
+int madt_parse(void);
 
 #endif /* ACPI_INTERNAL_H */

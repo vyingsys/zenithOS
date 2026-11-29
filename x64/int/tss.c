@@ -17,7 +17,7 @@ void tss_init(percpu_t* cpu, TSSDesc_t* desc) {
     cpu->tss->ist[0] = (uint64_t)&ist_df_stack[cpu->cpu_id][IST_STACK_SIZE];
     cpu->tss->ist[1] = (uint64_t)&ist_nmi_stack[cpu->cpu_id][IST_STACK_SIZE];
     cpu->tss->iopb = sizeof(tss_t);
-    uint64_t base  = (uint64_t)&cpu->tss;
+    uint64_t base  = (uint64_t)cpu->tss;
     uint32_t limit = sizeof(tss_t) - 1;
 
     uint16_t selector = 0x30;

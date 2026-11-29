@@ -17,11 +17,13 @@
 #include <zos/mm/buddy.h>
 #include <zos/mm/slub.h>
 #include <zos/paging/mmio.h>
+#include <zos/acpi.h>
 
 static uint8_t* g_kernel_stack[KERNEL_STACK_SIZE] __attribute__((aligned(16)));
 extern void early_page_init(BootInfo* info, BootInfo* vinfo);
 extern void epa_destroy_identity(void);
 extern void setup_buddy();
+extern bool fpa_takeover(BootInfo* info);
 static BootInfo g_info;
 
 void kmain(BootInfo* info) {
@@ -46,7 +48,6 @@ void kmain(BootInfo* info) {
         printf("\n@f[SLUB]: Could not init!");
         panic("slub: init failure");
     }
-    extern bool fpa_takeover(BootInfo* info);
     fpa_takeover(info);
     printf("\n@iGoing into hlt");
     while(1) __asm__ volatile("hlt");

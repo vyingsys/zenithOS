@@ -1,0 +1,43 @@
+/* SPDX-License-Identifier: GPL-2.0-only */
+#ifndef BOOTINFO_H
+#define BOOTINFO_H
+
+#include <stdint.h>
+#include <efi/efiTypes.h>
+
+typedef struct MemoryModuleInfo {
+    UINT64 SizeBytes;
+    UINT16 Speed;
+    UINT8  MemoryType;
+    UINT8  FormFactor;
+} MemoryModuleInfo;
+
+typedef struct BootInfo {
+    UINT64 FramebufferAddress;
+    UINT32 FramebufferWidth;
+    UINT32 FramebufferHeight;
+    UINT32 FramebufferPitch; // IN PIXELS
+    UINT32 FramebufferBpp;
+    UINT64 FramebufferSize;
+    UINT32 FramebufferPixelFormat;
+
+    EFI_MEMORY_DESCRIPTOR* MemoryMap;
+    UINTN MemoryMapSize;
+    UINTN MemoryMapDescriptorSize;
+    UINT64 MaxPhysicalAddr;
+    UINT64 CurrPML4Addr;
+
+    UINT64 TotalPhysRam;
+    UINT64 KernelPhysBase;
+    UINT64 KernelSize;
+
+    void*  UserPhysBase;
+    UINT64 UserSize;
+
+    MemoryModuleInfo* MemoryModules;
+    UINT32 MemoryModuleCount;
+
+    UINT64 RsdpAddress;
+} BootInfo;
+
+#endif

@@ -1,0 +1,10 @@
+/* SPDX-License-Identifier: GPL-2.0-only */
+#ifndef LAPIC_GENERIC_H
+#define LAPIC_GENERIC_H
+
+#include <stdbool.h>
+
+bool lapic_map(void);
+void lapic_local_init(void);
+
+#endif

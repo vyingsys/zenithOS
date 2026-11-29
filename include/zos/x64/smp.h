@@ -1,0 +1,10 @@
+/* SPDX-License-Identifier: GPL-2.0-only */
+#ifndef X64_SMP_H
+#define X64_SMP_H
+
+#include <stdint.h>
+
+struct percpu_t;
+percpu_t* smp_get_percpu(uint32_t id);
+
+#endif

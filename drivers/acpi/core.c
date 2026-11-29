@@ -1,0 +1,131 @@
+/* SPDX-License-Identifier: GPL-2.0-only */
+#include <stdint.h>
+#include <stddef.h>
+#include <stdbool.h>
+#include <zos/bootInfo.h>
+#include <zos/paging/mmio.h>
+#include <zos/fb.h>
+#include <zos/string.h>
+#include <zos/sys/error.h>
+#include <zos/compile/limits.h>
+#include "sdt.h"
+#include "internal.h"
+
+#define RSDP_SIGNATURE "RSD PTR "
+#define XSDT_SIGNATURE "XSDT"
+
+static bool acpi_checksum_ok(const void* ptr, size_t len) {
+    uint8_t sum = 0;
+    const uint8_t* bytes = ptr;
+    for(size_t i = 0; i < len; i++) {
+        sum += bytes[i];
+    }
+    return (sum == 0);
+}
+
+static void* acpi_map(uint64_t phys, uint64_t size) {
+    return mmio_map(phys, size, MMIO_RO, CACHE_WB);
+}
+
+static int acpi_unmap(const void* ptr, uint64_t size) {
+    return iounmap((void*)ptr, size);
+}
+
+static int acpi_validate_rsdp(uint64_t phys, uint64_t* out_xsdt) {
+    const rsdp_t* rsdp = acpi_map(phys, sizeof(rsdp_t));
+    if(rsdp == NULL) return -ENOMEM;
+    int ret = 0;
+    if(memcmp(rsdp, RSDP_SIGNATURE, 8) != 0) {
+        ret = -EINVAL;
+        goto out;
+    }
+    if(!acpi_checksum_ok(rsdp, 20)) {
+        ret = -EINVAL;
+        goto out;
+    }
+    if(rsdp->revision < 2) {
+        ret = -EINVAL;
+        goto out;
+    }
+    if(rsdp->len != sizeof(rsdp_t)) {
+        printf("\n@f[ACPI]: Unexpected RSDP length");
+        ret = -ENOSYS;
+        goto out;
+    }
+    if(!acpi_checksum_ok(rsdp, rsdp->len)) {
+        ret = -EINVAL;
+        goto out;
+    }
+    if(rsdp->xsdt_address == 0) {
+        printf("\n@f[ACPI]: No XSDT found in RSDP!");
+        ret = -EINVAL;
+        goto out;
+    }
+    *out_xsdt = rsdp->xsdt_address;
+
+    out:
+        acpi_unmap(rsdp, sizeof(rsdp_t));
+        return ret;
+}
+
+static bool acpi_signature_is(const sdt_t* table, const char* signature) {
+    return memcmp(table->signature, signature, 4) == 0;
+}
+
+static const sdt_t* acpi_map_table(uint64_t phys) {
+    const sdt_t* sdt = acpi_map(phys, sizeof(sdt_t));
+    if(sdt == NULL) return NULL;
+    uint32_t len = sdt->len;
+    if(acpi_unmap((const void*)sdt, sizeof(sdt_t)) < 0) {
+        printf("\n@f[ACPI]: Unmap failure in $acpi_map_table");
+        return NULL;
+    }
+    if(len < sizeof(sdt_t) || len > PAGE_SIZE_2MB) {
+        printf("\n@f[ACPI]: Unexpected table length");
+        return NULL;
+    }
+    sdt = acpi_map(phys, len);
+    if(sdt == NULL) return NULL;
+    if(!acpi_checksum_ok(sdt, len)) {
+        if(acpi_unmap((const void*)sdt, len) < 0) {
+            printf("\n@f[ACPI]: Unmap failure in $acpi_map_table");
+        }
+        return NULL;
+    }
+    return sdt;
+}
+
+static const xsdt_t* acpi_xsdt = NULL;
+
+int acpi_init(uint64_t rsdp_phys) {
+    if(acpi_xsdt != NULL) return -EEXIST;
+    uint64_t xsdt = 0;
+    int ret = acpi_validate_rsdp(rsdp_phys, &xsdt);
+    if(ret < 0) return ret;
+    const sdt_t* sdt =  acpi_map_table(xsdt);
+    if(sdt == NULL) return -EINVAL;
+    if(!acpi_signature_is(sdt, XSDT_SIGNATURE) || (sdt->len - sizeof(sdt_t)) % 8 != 0) {
+        acpi_unmap(sdt, sdt->len);
+        return -EINVAL;
+    }
+    acpi_xsdt = (xsdt_t*)sdt;
+    return 0;
+}
+
+const sdt_t* acpi_find_table(const char* signature) {
+    if(acpi_xsdt == NULL) return NULL;
+    uint32_t entries = (acpi_xsdt->header.len - sizeof(sdt_t)) / 8;
+    for(uint32_t i = 0; i < entries; i++) {
+        const sdt_t* table = acpi_map_table(acpi_xsdt->entries[i]);
+        if(table == NULL) continue;
+        if(acpi_signature_is(table, signature)) return table;
+        acpi_unmap(table, table->len);
+    }
+    return NULL;
+}
+
+void acpi_release_table(const sdt_t* table) {
+    if(table == NULL) {
+        acpi_unmap(table, table->len);
+    }
+}

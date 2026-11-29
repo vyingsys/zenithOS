@@ -1,0 +1,10 @@
+#ifndef ACPI_INTERNAL_H
+#define ACPI_INTERNAL_H
+
+#include <stdint.h>
+#include "sdt.h"
+
+const sdt_t* acpi_find_table(const char* signature);
+void acpi_release_table(const sdt_t* table);
+
+#endif /* ACPI_INTERNAL_H */

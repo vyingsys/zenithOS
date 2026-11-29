@@ -1,0 +1,8 @@
+#ifndef ADVANCED_CONFIGURATION_POWER_INTERFACE_H
+#define ADVANCED_CONFIGURATION_POWER_INTERFACE_H
+
+#include <stdint.h>
+
+int acpi_init(uint64_t rsdp_phys);
+
+#endif /* ADVANCED_CONFIGURATION_POWER_INTERFACE_H */

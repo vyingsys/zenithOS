@@ -52,6 +52,10 @@ void kmain(BootInfo* info) {
         printf("\n@f[FPA]: Could not init!");
         panic("fpa: init failure");
     }
+    int err = acpi_init(info->RsdpAddress);
+    if(err != 0) {
+        printf("\n@f[ACPI]: Fail");
+    } else printf("\n@s[ACPI]: Ok");
     printf("\n@iGoing into hlt");
     while(1) __asm__ volatile("hlt");
 }

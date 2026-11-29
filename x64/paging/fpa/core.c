@@ -208,8 +208,8 @@ int pt_map(page_root_t* root, uint64_t virt, uint64_t phys, uint64_t size, const
                 goto out;
             }
             *entry = phys | flags_to_entry(attr, lvl);
-            buddy_free((void*)old, 0);
             tlb_flush_range(virt, sz);
+            buddy_free((void*)old, 0);
             virt += sz;
             phys += sz;
             size -= sz;

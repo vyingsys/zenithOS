@@ -12,6 +12,7 @@ typedef enum {
     MADT_LAPIC_NMI      = 4,
     MADT_LAPIC_OVERRIDE = 5,
     MADT_X2APIC         = 9,
+    MADT_X2APIC_NMI     = 0xA
 } madt_entry_type_t;
 
 typedef struct {
@@ -53,6 +54,16 @@ typedef struct {
     uint8_t lint;
 } __attribute__((packed)) madt_lapic_nmi_t;
 _Static_assert(sizeof(madt_lapic_nmi_t) == 6, "$madt_lapic_nmi_t IS NOT VALID");
+
+typedef struct {
+    madt_entry_header_t header;
+    uint16_t flags;
+    uint32_t processor_id;
+    uint8_t lint;
+    uint16_t rsv0;
+    uint8_t rsv1;
+} __attribute__((packed)) madt_x2apic_nmi_t;
+_Static_assert(sizeof(madt_x2apic_nmi_t) == 12, "$madt_x2apic_nmi_t IS NOT VALID");
 
 typedef struct {
     madt_entry_header_t header;

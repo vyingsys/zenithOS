@@ -16,6 +16,13 @@ typedef struct {
     bool online_capable;
 } acpi_cpu_t;
 
+#define ACPI_UID_ALL 0xFFFFFFFFU
+typedef struct {
+    uint32_t uid;
+    uint16_t flags;
+    uint8_t lint;
+} acpi_lapic_nmi_t;
+
 typedef struct {
     uint8_t id;
     uint32_t address;
@@ -36,6 +43,9 @@ typedef struct {
 
     uint8_t cpu_count;
     acpi_cpu_t cpus[MAX_SUPPORTED_CPUS];
+
+    uint8_t nmi_count;
+    acpi_lapic_nmi_t nmis[MAX_SUPPORTED_CPUS];
 
     uint8_t ioapic_count;
     acpi_ioapic_t ioapics[MAX_SUPPORTED_IOAPIC];

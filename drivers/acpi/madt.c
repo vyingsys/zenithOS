@@ -17,7 +17,7 @@ static void madt_add_cpu(uint32_t apic_id, uint32_t uid, uint32_t flags) {
     bool enabled = flags & 1;
     bool online_capable = flags & 2;
     if(!enabled && !online_capable) return;
-    if(madt_info.cpu_count == MAX_SUPPORTED_CPUS) {
+    if(madt_info.cpu_count >= MAX_SUPPORTED_CPUS) {
         printf("\n@w[ACPI]: MADT has more CPU entries than supported, ignoring and capping at %x", MAX_SUPPORTED_CPUS);
         return;
     }
@@ -28,8 +28,23 @@ static void madt_add_cpu(uint32_t apic_id, uint32_t uid, uint32_t flags) {
     madt_info.cpu_count++;
 }
 
+static void madt_add_lapic_nmi(uint32_t uid, uint16_t flags, uint8_t lint) {
+    if(lint > 1) {
+        printf("\n@w[ACPI]: NMI MADT entry has lint > 1 (%d), ignoring", lint);
+        return;
+    }
+    if(madt_info.nmi_count >= MAX_SUPPORTED_CPUS) {
+        printf("\n@w[ACPI]: MADT has more NMI entries than supported, ignoring and capping at %x", MAX_SUPPORTED_CPUS);
+        return;
+    }
+    madt_info.nmis[madt_info.nmi_count].uid = uid;
+    madt_info.nmis[madt_info.nmi_count].flags = flags;
+    madt_info.nmis[madt_info.nmi_count].lint = lint;
+    madt_info.nmi_count++;
+}
+
 static void madt_add_ioapic(uint8_t id, uint32_t address, uint32_t gsi_base) {
-    if(madt_info.ioapic_count == MAX_SUPPORTED_IOAPIC) {
+    if(madt_info.ioapic_count >= MAX_SUPPORTED_IOAPIC) {
         printf("\n@w[ACPI]: MADT has more IOAPIC entries than supported, ignoring and capping at %x", MAX_SUPPORTED_IOAPIC);
         return;
     }
@@ -44,7 +59,7 @@ static void madt_add_iso(uint8_t bus, uint8_t source, uint32_t gsi, uint16_t fla
         printf("\n@w[ACPI]: MADT has ISO entry with bus > 0, ignoring");
         return;
     }
-    if(madt_info.iso_count == MAX_SUPPORTED_ISO) {
+    if(madt_info.iso_count >= MAX_SUPPORTED_ISO) {
         printf("\n@w[ACPI]: MADT has more ISO entries than supported, ignoring and capping at %x", MAX_SUPPORTED_ISO);
         return;
     }
@@ -93,6 +108,24 @@ int madt_parse(void) {
                 }
                 const madt_x2apic_t* lapic = (const madt_x2apic_t*)p;
                 madt_add_cpu(lapic->x2apic_id, lapic->processor_id, lapic->flags);
+                break;
+            }
+            case MADT_LAPIC_NMI: {
+                if(head->len < sizeof(madt_lapic_nmi_t)) {
+                    ret = -EINVAL;
+                    goto out;
+                }
+                const madt_lapic_nmi_t* nmi = (const madt_lapic_nmi_t*)p;
+                madt_add_lapic_nmi((nmi->processor_id == 0xFF) ? ACPI_UID_ALL : nmi->processor_id, nmi->flags, nmi->lint);
+                break;
+            }
+            case MADT_X2APIC_NMI: {
+                if(head->len < sizeof(madt_x2apic_nmi_t)) {
+                    ret = -EINVAL;
+                    goto out;
+                }
+                const madt_x2apic_nmi_t* nmi = (const madt_x2apic_nmi_t*)p;
+                madt_add_lapic_nmi(nmi->processor_id, nmi->flags, nmi->lint);
                 break;
             }
             case MADT_IOAPIC: {

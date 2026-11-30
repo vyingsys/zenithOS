@@ -13,6 +13,25 @@
 #define APIC_BASE_X2APIC (1ULL << 10)
 #define APIC_BASE_ADDR_MASK 0x000FFFFFFFFFF000ULL
 
+#define LAPIC_REG_ID 0x020
+#define LAPIC_REG_VERSION 0x030
+#define LAPIC_TPR 0x080
+
+#define LAPIC_SVR 0x0F0
+#define LAPIC_SVR_ENABLE (1U << 8)
+
+#define LAPIC_LVT_TIMER 0x320
+#define LAPIC_LVT_THERMAL 0x330
+#define LAPIC_LVT_PERFORMANCE 0x340
+#define LAPIC_LVT_LINT0 0x350
+#define LAPIC_LVT_LINT1 0x360
+#define LAPIC_LVT_ERROR 0x370
+#define LAPIC_LVT_MASKED (1U << 16)
+
+#define X2APIC_MSR_BASE 0x800
+
+#define APIC_BASE_ENABLE (1ULL << 11)
+
 typedef enum { LAPIC_XAPIC, LAPIC_X2APIC } lapic_mode_t;
 static lapic_mode_t lapic_mode;
 static volatile uint32_t* lapic_base;
@@ -38,7 +57,17 @@ bool lapic_init(void) {
     return true;
 }
 
-#define APIC_BASE_ENABLE (1ULL << 11)
+static uint32_t lapic_read(uint32_t reg) {
+    if(lapic_mode == LAPIC_XAPIC) {
+        return lapic_base[reg / 4];
+    } else return rdmsr(X2APIC_MSR_BASE + (reg >> 4));
+}
+
+static void lapic_write(uint32_t reg, uint32_t val) {
+    if(lapic_mode == LAPIC_XAPIC) {
+        lapic_base[reg / 4] = val;
+    } else wrmsr(X2APIC_MSR_BASE + (reg >> 4), val);
+}
 
 void lapic_local_init(void) {
     uint64_t apic_base = rdmsr(MSR_IA32_APIC_BASE);
@@ -48,23 +77,21 @@ void lapic_local_init(void) {
         apic_base |= APIC_BASE_X2APIC;
         wrmsr(MSR_IA32_APIC_BASE, apic_base);
     }
-    apic_base = rdmsr(MSR_IA32_APIC_BASE);
-}
+    uint8_t max_lvt = (lapic_read(LAPIC_REG_VERSION) >> 16) & 0xFF;
+    lapic_write(LAPIC_TPR, 0);
+    lapic_write(LAPIC_LVT_TIMER, lapic_read(LAPIC_LVT_TIMER) | LAPIC_LVT_MASKED);
+    lapic_write(LAPIC_LVT_LINT0, lapic_read(LAPIC_LVT_LINT0) | LAPIC_LVT_MASKED);
+    lapic_write(LAPIC_LVT_LINT1, lapic_read(LAPIC_LVT_LINT1) | LAPIC_LVT_MASKED);
+    if(max_lvt >= 4) {
+        lapic_write(LAPIC_LVT_PERFORMANCE, lapic_read(LAPIC_LVT_PERFORMANCE) | LAPIC_LVT_MASKED);
+    }
+    if(max_lvt >= 5) {
+        lapic_write(LAPIC_LVT_THERMAL, lapic_read(LAPIC_LVT_THERMAL) | LAPIC_LVT_MASKED);
+    }
+    lapic_write(LAPIC_LVT_ERROR, lapic_read(LAPIC_LVT_ERROR) | LAPIC_LVT_MASKED);
+    lapic_write(LAPIC_SVR, lapic_read(LAPIC_SVR) | LAPIC_SVR_ENABLE | 0xFF);
+    printf("\n@s[LAPIC]: SVR: %x - ID: %d", lapic_read(LAPIC_SVR), lapic_get_id());
 
-#define LAPIC_REG_ID        0x020
-#define LAPIC_REG_VERSION   0x030
-#define X2APIC_MSR_BASE     0x800
-
-static uint32_t lapic_read(uint32_t reg) {
-    if(lapic_mode == LAPIC_XAPIC) {
-        return lapic_base[reg / 4];
-    } else return rdmsr(0x800 + (reg >> 4));
-}
-
-static void lapic_write(uint32_t reg, uint32_t val) {
-    if(lapic_mode == LAPIC_XAPIC) {
-        lapic_base[reg / 4] = val;
-    } else wrmsr(0x800 + (reg >> 4), val);
 }
 
 uint32_t lapic_get_id(void) {

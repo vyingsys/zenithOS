@@ -54,12 +54,9 @@ ISO_FILE = boot.iso
 CONF ?= build.conf
 OPTIONS := FONT HFMT MAX_CPUS
 
-# valore di un'opzione nel file (vale l'ultima occorrenza)
 conf_get  = $(shell sed -n 's/^[[:space:]]*$(1)[[:space:]]*=[[:space:]]*\([^#[:space:]]*\).*/\1/p' $(CONF) 2>/dev/null | tail -n 1)
 conf_load = $(if $(2),$(eval $(1) := $(2)))
 $(foreach o,$(OPTIONS),$(call conf_load,$(o),$(call conf_get,$(o))))
-
-# segnala le opzioni sconosciute
 CONF_KEYS := $(shell sed -n 's/^[[:space:]]*\([^#=[:space:]][^=[:space:]]*\)[[:space:]]*=.*/\1/p' $(CONF) 2>/dev/null)
 $(foreach k,$(filter-out $(OPTIONS),$(CONF_KEYS)),$(warning $(CONF): unknown option '$(k)', ignored))
 

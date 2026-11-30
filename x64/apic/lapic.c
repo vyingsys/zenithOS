@@ -41,13 +41,34 @@ bool lapic_init(void) {
 #define APIC_BASE_ENABLE (1ULL << 11)
 
 void lapic_local_init(void) {
-    uint64_t acpi_base = rdmsr(MSR_IA32_APIC_BASE);
-    acpi_base |= APIC_BASE_ENABLE;
-    wrmsr(MSR_IA32_APIC_BASE, acpi_base);
+    uint64_t apic_base = rdmsr(MSR_IA32_APIC_BASE);
+    apic_base |= APIC_BASE_ENABLE;
+    wrmsr(MSR_IA32_APIC_BASE, apic_base);
     if(lapic_mode == LAPIC_X2APIC) {
-        acpi_base |= APIC_BASE_X2APIC;
-        wrmsr(MSR_IA32_APIC_BASE, acpi_base);
+        apic_base |= APIC_BASE_X2APIC;
+        wrmsr(MSR_IA32_APIC_BASE, apic_base);
     }
-    acpi_base = rdmsr(MSR_IA32_APIC_BASE);
-    printf("\n@s[LAPIC]: IA32 APIC BASE: %x", acpi_base);
+    apic_base = rdmsr(MSR_IA32_APIC_BASE);
+}
+
+#define LAPIC_REG_ID        0x020
+#define LAPIC_REG_VERSION   0x030
+#define X2APIC_MSR_BASE     0x800
+
+static uint32_t lapic_read(uint32_t reg) {
+    if(lapic_mode == LAPIC_XAPIC) {
+        return lapic_base[reg / 4];
+    } else return rdmsr(0x800 + (reg >> 4));
+}
+
+static void lapic_write(uint32_t reg, uint32_t val) {
+    if(lapic_mode == LAPIC_XAPIC) {
+        lapic_base[reg / 4] = val;
+    } else wrmsr(0x800 + (reg >> 4), val);
+}
+
+uint32_t lapic_get_id(void) {
+    if(lapic_mode == LAPIC_XAPIC) {
+        return lapic_read(LAPIC_REG_ID) >> 24; 
+    } else return lapic_read(LAPIC_REG_ID);
 }

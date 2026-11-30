@@ -6,5 +6,6 @@
 
 bool lapic_init(void);
 void lapic_local_init(void);
+uint32_t lapic_get_id(void);
 
 #endif

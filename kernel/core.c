@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-2.0-only
+/* SPDX-License-Identifier: GPL-2.0-only */
 #include <stdint.h>
 #include <zos/compile/limits.h>
 #include <zos/bootInfo.h>
@@ -19,6 +19,7 @@
 #include <zos/paging/mmio.h>
 #include <zos/acpi.h>
 #include <zos/lapic.h>
+#include <zos/hpet.h>
 
 static uint8_t* g_kernel_stack[KERNEL_STACK_SIZE] __attribute__((aligned(16)));
 extern void early_page_init(BootInfo* info, BootInfo* vinfo);
@@ -62,6 +63,7 @@ void kmain(BootInfo* info) {
         panic("lapic: init failure");
     }
     lapic_local_init();
+    hpet_init();
     printf("\n@iGoing into hlt");
     while(1) __asm__ volatile("hlt");
 }

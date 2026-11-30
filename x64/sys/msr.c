@@ -23,6 +23,8 @@ void msr_init(percpu_t* cpu) {
     efer |= (1 << 0) | (1 << 11);
     wrmsr(MSR_IA32_EFER, efer);
 
+    wrmsr(MSR_IA32_TSC_AUX, cpu->cpu_id);
+
     uint64_t pat = compute_pat();
     wrmsr(MSR_IA32_PAT, pat);
     printf("\n@i[MSR]: Wrote %x on MSR 0x277", rdmsr(MSR_IA32_PAT));

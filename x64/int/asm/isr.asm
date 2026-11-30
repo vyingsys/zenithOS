@@ -3,7 +3,7 @@ section .text
 
 extern exception_handler
 extern irq_handler
-extern preempt_check
+; extern preempt_check
 
 %macro ISR_NOERRCODE 1
 global isr%1
@@ -79,6 +79,7 @@ isr_stub:
     mov rdi, rsp
     mov rbx, rsp
     and rsp, -16
+    cld
     call exception_handler
     mov rsp, rbx
 
@@ -132,11 +133,13 @@ irq_stub:
     mov rdi, rsp
     mov rbx, rsp
     and rsp, -16
+    cld
     call irq_handler
     mov rsp, rbx
 
     mov rbx, rsp
     ; and rsp, -16
+    ; cld
     ; call preempt_check
     ; mov rsp, rbx
     

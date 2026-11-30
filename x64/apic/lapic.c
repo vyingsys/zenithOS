@@ -5,6 +5,7 @@
 #include <cpuid.h>
 #include <x64/sys/msr.h>
 #include <zos/fb.h>
+#include <zos/acpi.h>
 #include <zos/lapic.h>
 #include <zos/paging/mmio.h>
 
@@ -23,8 +24,12 @@
 #define LAPIC_LVT_TIMER 0x320
 #define LAPIC_LVT_THERMAL 0x330
 #define LAPIC_LVT_PERFORMANCE 0x340
+
 #define LAPIC_LVT_LINT0 0x350
 #define LAPIC_LVT_LINT1 0x360
+#define LAPIC_LVT_NMI (4U << 8)
+#define LAPIC_LVT_ACTIVE_LOW (1U << 13)
+
 #define LAPIC_LVT_ERROR 0x370
 #define LAPIC_LVT_MASKED (1U << 16)
 
@@ -69,6 +74,41 @@ static void lapic_write(uint32_t reg, uint32_t val) {
     } else wrmsr(X2APIC_MSR_BASE + (reg >> 4), val);
 }
 
+static void lapic_setup_nmi(void) {
+    const acpi_madt_info_t* madt = acpi_get_madt_info();
+    if(madt == NULL) return;
+    uint32_t local_id = lapic_get_id();
+    uint32_t my_uid = ACPI_UID_ALL;
+    for(uint8_t i = 0; i < madt->cpu_count; i++) {
+        if(madt->cpus[i].apic_id == local_id) {
+            my_uid = madt->cpus[i].uid;
+        }
+    }
+    for(uint8_t j = 0; j < madt->nmi_count; j++) {
+        if(madt->nmis[j].uid == my_uid || madt->nmis[j].uid == ACPI_UID_ALL) {
+            uint32_t reg;
+            switch(madt->nmis[j].lint) {
+                case 0: {
+                    reg = LAPIC_LVT_LINT0;
+                    break;
+                }
+                case 1: {
+                    reg = LAPIC_LVT_LINT1;
+                    break;
+                }
+                default: {
+                    continue;
+                }
+            }
+            uint32_t val = LAPIC_LVT_NMI;
+            if((madt->nmis[j].flags & 3) == 3) {
+                val |= LAPIC_LVT_ACTIVE_LOW;
+            }
+            lapic_write(reg, val);
+        }
+    }
+}
+
 void lapic_local_init(void) {
     uint64_t apic_base = rdmsr(MSR_IA32_APIC_BASE);
     apic_base |= APIC_BASE_ENABLE;
@@ -90,8 +130,8 @@ void lapic_local_init(void) {
     }
     lapic_write(LAPIC_LVT_ERROR, lapic_read(LAPIC_LVT_ERROR) | LAPIC_LVT_MASKED);
     lapic_write(LAPIC_SVR, lapic_read(LAPIC_SVR) | LAPIC_SVR_ENABLE | 0xFF);
-    printf("\n@s[LAPIC]: SVR: %x - ID: %d", lapic_read(LAPIC_SVR), lapic_get_id());
-
+    lapic_setup_nmi();
+    printf("\n@i[LAPIC]: LINT1: %x", lapic_read(LAPIC_LVT_LINT1));
 }
 
 uint32_t lapic_get_id(void) {

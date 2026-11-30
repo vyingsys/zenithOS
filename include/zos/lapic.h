@@ -2,10 +2,12 @@
 #ifndef LAPIC_GENERIC_H
 #define LAPIC_GENERIC_H
 
+#include <stdint.h>
 #include <stdbool.h>
 
 bool lapic_init(void);
 void lapic_local_init(void);
 uint32_t lapic_get_id(void);
+void lapic_eoi(void);
 
 #endif

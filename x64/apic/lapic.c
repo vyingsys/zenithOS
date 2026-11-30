@@ -17,7 +17,7 @@
 #define LAPIC_REG_ID 0x020
 #define LAPIC_REG_VERSION 0x030
 #define LAPIC_TPR 0x080
-
+#define LAPIC_REG_EOI   0x0B0
 #define LAPIC_SVR 0x0F0
 #define LAPIC_SVR_ENABLE (1U << 8)
 
@@ -36,6 +36,8 @@
 #define X2APIC_MSR_BASE 0x800
 
 #define APIC_BASE_ENABLE (1ULL << 11)
+
+
 
 typedef enum { LAPIC_XAPIC, LAPIC_X2APIC } lapic_mode_t;
 static lapic_mode_t lapic_mode;
@@ -138,4 +140,8 @@ uint32_t lapic_get_id(void) {
     if(lapic_mode == LAPIC_XAPIC) {
         return lapic_read(LAPIC_REG_ID) >> 24; 
     } else return lapic_read(LAPIC_REG_ID);
+}
+
+void lapic_eoi(void) {
+    lapic_write(LAPIC_REG_EOI, 0);
 }

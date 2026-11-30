@@ -6,6 +6,7 @@
 #include <zos/panic.h>
 #include <zos/sys/error.h>
 #include <zos/irq.h>
+#include <zos/lapic.h>
 #include "frame.h"
 #include "pic.h"
 
@@ -29,12 +30,12 @@ void irq_handler(interrupt_frame* frame) {
     if(frame->int_no < 32 || frame->int_no > 255) {
         panic("irq: received invalid irq");
     }
-    if(((frame->int_no >= MASTER_VECTOR_MAP) && (frame->int_no <= (SLAVE_VECTOR_MAP + 1))) || frame->int_no == 0xFF) return;
+    if(((frame->int_no >= MASTER_VECTOR_MAP) && (frame->int_no <= (SLAVE_VECTOR_MAP + 7))) || frame->int_no == 0xFF) return;
     irq_handler_t handler = __atomic_load_n(&irq_table[frame->int_no - 32], __ATOMIC_ACQUIRE);
     if(handler == NULL) {
         printf("\n@w[IRQ]: Handler is NULL");
     } else {
         handler(frame);
     }
-    /* lapic_eoi() */
+    lapic_eoi();
 }

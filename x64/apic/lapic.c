@@ -8,6 +8,7 @@
 #include <zos/acpi.h>
 #include <zos/lapic.h>
 #include <zos/paging/mmio.h>
+#include <zos/compile/limits.h>
 
 #define CPUID1_EDX_APIC (1U << 9)
 #define CPUID1_ECX_X2APIC (1U << 21)
@@ -57,7 +58,7 @@ bool lapic_init(void) {
     }
     if(lapic_mode == LAPIC_XAPIC) {
         uint64_t phys = apic_base & APIC_BASE_ADDR_MASK;
-        lapic_base = ioremap(phys, 0x1000);
+        lapic_base = ioremap(phys, PAGE_SIZE);
         if(lapic_base == NULL) return false;
     }
     printf("\n@s[LAPIC]: Chose %s Mode", (lapic_mode == LAPIC_XAPIC) ? "xAPIC" : "x2APIC");

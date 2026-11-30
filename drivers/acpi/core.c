@@ -114,6 +114,9 @@ int acpi_init(uint64_t rsdp_phys) {
         printf("\n@f[ACPI]: Failed to parse MADT, is it valid?");
         return -EINVAL;
     }
+    if(hpet_parse() < 0) {
+        printf("\n@w[ACPI]: HPET not available");
+    }
     return 0;
 }
 
@@ -130,7 +133,7 @@ const sdt_t* acpi_find_table(const char* signature) {
 }
 
 void acpi_release_table(const sdt_t* table) {
-    if(table == NULL) {
+    if(table != NULL) {
         acpi_unmap(table, table->len);
     }
 }

@@ -56,4 +56,13 @@ typedef struct {
 
 const acpi_madt_info_t* acpi_get_madt_info(void);
 
+/* =-= HPET =-= */
+typedef struct {
+    uint64_t phys;
+    uint8_t  number;
+    uint16_t min_tick;
+} acpi_hpet_info_t;
+
+const acpi_hpet_info_t* acpi_get_hpet_info(void);
+
 #endif /* ADVANCED_CONFIGURATION_POWER_INTERFACE_H */

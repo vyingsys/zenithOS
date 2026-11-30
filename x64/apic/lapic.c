@@ -9,6 +9,7 @@
 #include <zos/lapic.h>
 #include <zos/paging/mmio.h>
 #include <zos/compile/limits.h>
+#include <zos/hpet.h>
 
 #define CPUID1_EDX_APIC (1U << 9)
 #define CPUID1_ECX_X2APIC (1U << 21)
@@ -38,11 +39,15 @@
 
 #define APIC_BASE_ENABLE (1ULL << 11)
 
-
+#define LAPIC_TIMER_INITIAL   0x380
+#define LAPIC_TIMER_CURRENT   0x390
+#define LAPIC_TIMER_DIVIDE    0x3E0
+#define LAPIC_TIMER_DIV_16    0x3
 
 typedef enum { LAPIC_XAPIC, LAPIC_X2APIC } lapic_mode_t;
 static lapic_mode_t lapic_mode;
 static volatile uint32_t* lapic_base;
+static uint32_t lapic_ticks_per_ms;
 
 bool lapic_init(void) {
     uint32_t eax, ebx, ecx, edx;
@@ -145,4 +150,15 @@ uint32_t lapic_get_id(void) {
 
 void lapic_eoi(void) {
     lapic_write(LAPIC_REG_EOI, 0);
+}
+
+void lapic_timer_calibrate(void) {
+    lapic_write(LAPIC_TIMER_DIVIDE, LAPIC_TIMER_DIV_16);
+    lapic_write(LAPIC_LVT_TIMER, lapic_read(LAPIC_LVT_TIMER) | LAPIC_LVT_MASKED);
+    lapic_write(LAPIC_TIMER_INITIAL, 0xFFFFFFFF);
+    hpet_wait_us(10000);
+    uint32_t elapsed = 0xFFFFFFFF - lapic_read(LAPIC_TIMER_CURRENT);
+    lapic_write(LAPIC_TIMER_INITIAL, 0);
+    lapic_ticks_per_ms = elapsed / 10;
+    printf("\n@s[LAPIC]: Calibrated using 10000 microseconds -> %u ticks per ms", lapic_ticks_per_ms);
 }

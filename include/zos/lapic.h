@@ -9,5 +9,6 @@ bool lapic_init(void);
 void lapic_local_init(void);
 uint32_t lapic_get_id(void);
 void lapic_eoi(void);
+void lapic_timer_calibrate(void);
 
 #endif

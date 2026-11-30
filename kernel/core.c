@@ -63,7 +63,10 @@ void kmain(BootInfo* info) {
         panic("lapic: init failure");
     }
     lapic_local_init();
-    hpet_init();
+    if(!hpet_init()) {
+        printf("\n@f[HPET]: Could not init!");
+    }
+    lapic_timer_calibrate();
     printf("\n@iGoing into hlt");
     while(1) __asm__ volatile("hlt");
 }

@@ -4,7 +4,7 @@
 
 #include <stdbool.h>
 
-bool lapic_map(void);
+bool lapic_init(void);
 void lapic_local_init(void);
 
 #endif

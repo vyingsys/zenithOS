@@ -7,15 +7,26 @@
 #include <zos/fb.h>
 #include <zos/paging/mmio.h>
 #include <zos/compile/limits.h>
+#include <zos/panic.h>
 
 #define HPET_CAPABILITY_REG 0x000
+#define HPET_CONFIG_REG 0x010
+#define HPET_COUNTER_REG 0x0F0
+#define HPET_CFG_ENABLE (1ULL << 0)
+#define HPET_CFG_LEGACY (1ULL << 1)
 
 static volatile uint64_t* hpet_base = NULL;
 static uint32_t hpet_period = 0;
 static bool counter_is_64bit = false;
 
+#define MICROSEC2TICKS(us) (((uint64_t)(us) * 1000000000ULL) / hpet_period)
+
 static uint64_t hpet_read(uint64_t reg) {
     return hpet_base[reg / 8];
+}
+
+static void hpet_write(uint64_t reg, uint64_t val) {
+    hpet_base[reg / 8] = val;
 }
 
 bool hpet_init(void) {
@@ -27,12 +38,25 @@ bool hpet_init(void) {
         return false;
     }
     uint64_t cap = hpet_read(HPET_CAPABILITY_REG);
-    uint8_t comparators = ((cap >> 8) & 0x1F) + 1;
     bool counter = cap & (1ULL << 13);
     uint32_t period = cap >> 32;
     if((period == 0) || (period > 100000000)) return false;
     hpet_period = period;
     counter_is_64bit = counter;
-    printf("\n@s[HPET]: Period: %x / Counter: %s / Comparators: %u", period, (counter) ? "64 BITS" : "32 BITS", comparators);
+    hpet_write(HPET_CONFIG_REG, (hpet_read(HPET_CONFIG_REG) | HPET_CFG_ENABLE) & ~HPET_CFG_LEGACY);
     return true;
+}
+
+void hpet_wait_us(uint64_t us) {
+    if(hpet_base == NULL) panic("hpet: calibration with NULL base");
+    uint64_t mask = (counter_is_64bit) ? 0xFFFFFFFFFFFFFFFF : 0xFFFFFFFF;
+    uint64_t prev = hpet_read(HPET_COUNTER_REG);
+    uint64_t ticks = MICROSEC2TICKS(us);
+    uint64_t passed = 0;
+    while(passed < ticks) {
+        uint64_t now = hpet_read(HPET_COUNTER_REG);
+        passed += (now - prev) & mask;
+        prev = now;
+        __asm__ volatile("pause");
+    }
 }

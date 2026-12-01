@@ -7,10 +7,12 @@
 #include <zos/fb.h>
 #include <zos/paging/mmio.h>
 
-#define IOAPIC_REGSEL      0x00
-#define IOAPIC_WIN         0x10
-#define IOAPIC_REG_ID      0x00
-#define IOAPIC_REG_VER     0x01
+#define IOAPIC_REGSEL 0x00
+#define IOAPIC_WIN 0x10
+#define IOAPIC_REG_ID 0x00
+#define IOAPIC_REG_VER 0x01
+#define IOAPIC_REG_REDTBL 0x10
+#define IOAPIC_RED_MASKED (1U << 16)
 
 typedef struct {
     volatile uint32_t* base;
@@ -32,6 +34,18 @@ static void ioapic_write(const ioapic_t* io, uint8_t reg, uint32_t val) {
     io->base[IOAPIC_WIN / 4] = val;
 }
 
+static void ioapic_mask_all(const ioapic_t* io) {
+    printf("\n@i[IOAPIC]: Masking...");
+    for(uint32_t i = 0; i < io->pin_count; i++) {
+        uint32_t lo = ioapic_read(io, IOAPIC_REG_REDTBL + 2 * i);
+        if(!(lo & IOAPIC_RED_MASKED)) {
+            printf("\n@i[IOAPIC]: ID %u - Pin %u -> LO: %x", io->id, i, lo);
+        }
+        ioapic_write(io, IOAPIC_REG_REDTBL + 2 * i, IOAPIC_RED_MASKED);
+        ioapic_write(io, (IOAPIC_REG_REDTBL + 1) + 2 * i, 0);
+    }
+}
+
 bool ioapic_init(void) {
     const acpi_madt_info_t* madt = acpi_get_madt_info();
     if(madt == NULL) return false;
@@ -50,6 +64,7 @@ bool ioapic_init(void) {
         ioapic_count++;
         printf("\n@s[IOAPIC]: VER: %x - Address: %x", ver, madt->ioapics[i].address);
         printf("\n@s[IOAPIC]: ID %u - GSI Base: %x - Pins: %u", madt->ioapics[i].id, madt->ioapics[i].gsi_base, ioapics[i].pin_count);
+        ioapic_mask_all(&ioapics[i]);
     }
     return true;
 }

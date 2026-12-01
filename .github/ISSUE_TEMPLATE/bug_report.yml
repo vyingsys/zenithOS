@@ -1,7 +1,7 @@
 name: Bug report
 description: Report a problem with zenithOS
 title: "[Bug]: "
-labels: ["bug"]
+labels: ["bug", "needs-triage"]
 body:
   - type: input
     id: commit

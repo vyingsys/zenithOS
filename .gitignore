@@ -9,5 +9,6 @@
 *.swp
 *~
 .*
+!.github/
 !.gitignore
 /usb.sh

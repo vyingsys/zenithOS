@@ -6,6 +6,8 @@
 #include <zos/acpi.h>
 #include <zos/fb.h>
 #include <zos/paging/mmio.h>
+#include <zos/spinlock.h>
+#include <zos/lapic.h>
 
 #define IOAPIC_REGSEL 0x00
 #define IOAPIC_WIN 0x10
@@ -19,11 +21,14 @@ typedef struct {
     uint32_t gsi_base;
     uint32_t pin_count;
     uint8_t  id;
+    spinlock_t lock;
 } ioapic_t;
 
 static ioapic_t ioapics[MAX_SUPPORTED_IOAPIC];
-static uint8_t  ioapic_count;
+static uint8_t ioapic_count;
 
+/* Read and Write are not atomic operations -> lock needs to be taken
+ * before calling these functions */
 static uint32_t ioapic_read(const ioapic_t* io, uint8_t reg) {
     io->base[IOAPIC_REGSEL / 4] = reg;
     return io->base[IOAPIC_WIN / 4];
@@ -34,16 +39,75 @@ static void ioapic_write(const ioapic_t* io, uint8_t reg, uint32_t val) {
     io->base[IOAPIC_WIN / 4] = val;
 }
 
-static void ioapic_mask_all(const ioapic_t* io) {
+static void ioapic_mask_all(ioapic_t* io) {
     printf("\n@i[IOAPIC]: Masking...");
+    uint64_t rflags = spin_irqsave(&io->lock);
     for(uint32_t i = 0; i < io->pin_count; i++) {
-        uint32_t lo = ioapic_read(io, IOAPIC_REG_REDTBL + 2 * i);
-        if(!(lo & IOAPIC_RED_MASKED)) {
-            printf("\n@i[IOAPIC]: ID %u - Pin %u -> LO: %x", io->id, i, lo);
-        }
         ioapic_write(io, IOAPIC_REG_REDTBL + 2 * i, IOAPIC_RED_MASKED);
         ioapic_write(io, (IOAPIC_REG_REDTBL + 1) + 2 * i, 0);
     }
+    spin_irqrestore(&io->lock, rflags);
+}
+
+static ioapic_t* ioapic_find(uint32_t gsi, uint32_t* pin) {
+    for(uint8_t i = 0; i < ioapic_count; i++) {
+        if((ioapics[i].gsi_base <= gsi) && (gsi < ioapics[i].gsi_base + ioapics[i].pin_count)) {
+            *pin = gsi - ioapics[i].gsi_base;
+            return &ioapics[i];
+        }
+    }
+    return NULL;
+}
+
+/* 0xFFFFFFFF on return means failure */
+/* Caller always needs to check return value before writing flags */
+#define GSI_INVALID 0xFFFFFFFF
+static uint32_t ioapic_isa_to_gsi(uint8_t irq, uint16_t* flags) {
+    if(irq > 15) return GSI_INVALID;
+    const acpi_madt_info_t* madt = acpi_get_madt_info();
+    if(madt == NULL) return GSI_INVALID;
+    for(uint8_t i = 0; i < madt->iso_count; i++) {
+        const acpi_iso_t* iso = &madt->isos[i];
+        if(iso->source == irq) {
+            *flags = iso->flags;
+            return iso->gsi;
+        }
+    }
+    *flags = 0;
+    return irq;
+}
+
+static void ioapic_write_entry(ioapic_t* io, uint32_t pin, uint8_t vector, uint8_t dest, uint16_t flags) {
+    if(pin >= io->pin_count) return;
+    uint8_t polarity = flags & 3;
+    uint8_t trigger = (flags >> 2) & 3;
+    uint32_t val = vector;
+    if(polarity == 3) {
+        val |= (1U << 13);
+    }
+    if(trigger == 3) {
+        val |= (1U << 15);
+    }
+    val |= IOAPIC_RED_MASKED;
+    uint8_t lo_reg = IOAPIC_REG_REDTBL + 2 * pin;
+    uint64_t rflags = spin_irqsave(&io->lock);
+    ioapic_write(io, lo_reg + 1, (uint32_t)dest << 24);
+    ioapic_write(io, lo_reg, val);
+    spin_irqrestore(&io->lock, rflags);
+}
+
+static void ioapic_set_mask(ioapic_t* io, uint32_t pin, bool masked) {
+    if(pin >= io->pin_count) return;
+    uint8_t lo_reg = IOAPIC_REG_REDTBL + 2 * pin;
+    uint64_t rflags = spin_irqsave(&io->lock);
+    uint32_t lo = ioapic_read(io, lo_reg);
+    if(masked) {
+        lo |= IOAPIC_RED_MASKED;
+    } else {
+        lo &= ~IOAPIC_RED_MASKED;
+    }
+    ioapic_write(io, lo_reg, lo);
+    spin_irqrestore(&io->lock, rflags);
 }
 
 bool ioapic_init(void) {
@@ -55,8 +119,10 @@ bool ioapic_init(void) {
         if(ioapics[i].base == NULL) {
             return false;
         }
+        spin_init(&ioapics[i].lock);
         ioapics[i].id = madt->ioapics[i].id;
         ioapics[i].gsi_base = madt->ioapics[i].gsi_base;
+        /* No need to take lock here */
         uint32_t reg = ioapic_read(&ioapics[i], IOAPIC_REG_VER);
         uint32_t ver = reg & 0xFF;
         uint32_t pin_count =  ((reg >> 16) & 0xFF) + 1;

@@ -146,7 +146,6 @@ void lapic_local_init(void) {
     lapic_write(LAPIC_LVT_ERROR, lapic_read(LAPIC_LVT_ERROR) | LAPIC_LVT_MASKED);
     lapic_write(LAPIC_SVR, lapic_read(LAPIC_SVR) | LAPIC_SVR_ENABLE | 0xFF);
     lapic_setup_nmi();
-    printf("\n@i[LAPIC]: LINT1: %x", lapic_read(LAPIC_LVT_LINT1));
 }
 
 uint32_t lapic_get_id(void) {

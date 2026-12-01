@@ -2,6 +2,6 @@
 #ifndef IOAPIC_GENERIC_H
 #define IOAPIC_GENERIC_H
 
-bool ioapic_general_init(void);
+bool ioapic_init(void);
 
 #endif

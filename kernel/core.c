@@ -20,6 +20,7 @@
 #include <zos/acpi.h>
 #include <zos/lapic.h>
 #include <zos/hpet.h>
+#include <zos/ioapic.h>
 
 static uint8_t* g_kernel_stack[KERNEL_STACK_SIZE] __attribute__((aligned(16)));
 extern void early_page_init(BootInfo* info, BootInfo* vinfo);
@@ -68,6 +69,7 @@ void kmain(BootInfo* info) {
     }
     lapic_timer_calibrate();
     lapic_timer_start(1000);
+    ioapic_init();
     printf("\n@iGoing into hlt");
     while(1) __asm__ volatile("hlt");
 }

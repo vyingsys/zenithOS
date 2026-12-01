@@ -16,15 +16,24 @@ not meant for general use.
 
 ## Current state
 
-- UEFI bootloader with ELF kernel loading
-- GDT, IDT, TSS and legacy PIC
-- Physical memory: memblock, buddy allocator, SLUB allocator
-- Paging, MMIO mappings and PAT
-- Framebuffer console and RTC driver
+| Area | Implemented |
+|---|---|
+| Boot | UEFI bootloader with ELF kernel loading |
+| Physical memory | memblock, zoned buddy allocator, SLUB allocator with per-CPU slabs |
+| Virtual memory | kernel paging, MMIO mappings with selectable cache types (PAT) |
+| CPU | GDT, TSS with dedicated stacks for double fault and NMI, IDT |
+| Exceptions | register dump, page fault decoding, kernel panic |
+| ACPI | RSDP and XSDT, MADT and HPET tables |
+| Interrupts | legacy PIC masked, local APIC (xAPIC and x2APIC), I/O APIC detection and masking |
+| Timers | HPET delays, calibrated periodic local APIC timer, RTC |
+| Console | framebuffer text output with two selectable fonts |
 
-Not yet implemented: ACPI, APIC, SMP, scheduler.
+Not yet implemented: interrupt routing through the I/O APIC, starting the
+secondary processors, scheduler, user space, PCIe, storage and filesystems.
 
 ## Requirements
+
+### Build host
 
 On Arch Linux:
 
@@ -32,22 +41,89 @@ On Arch Linux:
 sudo pacman -Syu --needed base-devel nasm gnu-efi libisoburn
 ```
 
+`dosfstools` is also needed to format a USB partition.
+
+### Target machine
+
+- x86-64 processor with a local APIC and `RDTSCP` or `RDPID` support
+- UEFI firmware, with Secure Boot disabled
+- ACPI 2.0 or later
+- HPET, used to calibrate the local APIC timer
+
 ## Building
 
 ```sh
-make                # build bootloader and kernel
-make FONT=8x8       # use the 8x8 font instead of the default 8x16 VGA font
-make iso            # create boot.iso
+make            # build the bootloader and the kernel
+make iso        # create an ISO image
 make clean
 ```
 
-To write the image to a USB drive:
+### Options
+
+Options can be set in `build.conf` or on the command line. The command line
+takes precedence over `build.conf`, which takes precedence over the defaults.
+
+| Option | Values | Default | Meaning |
+|---|---|---|---|
+| `FONT` | `vga`, `8x8` | `vga` | console font: 8x16 VGA or 8x8 |
+| `HFMT` | `A`, `a` | `A` | upper or lower case hexadecimal output |
+| `MAX_CPUS` | 1 to 24 | 16 | maximum number of supported processors |
 
 ```sh
-make flash USB=/dev/sdX
+make FONT=8x8 HFMT=a
 ```
 
-**This overwrites the target device.** Check its name with `lsblk` first.
+## Booting from USB
+
+The USB drive needs a FAT32 partition. To create the filesystem (this
+**erases the partition**):
+
+```sh
+lsblk -f                          # identify the device first
+sudo mkfs.fat -F32 /dev/sdX1
+```
+
+Then build and copy the files onto it:
+
+```sh
+make flash USB=/dev/sdX1
+```
+
+`make flash` refuses targets that are not FAT, mounts the partition with
+`sudo`, and overwrites files that have the same names.
+
+Writing the ISO image to the drive with `dd` does not produce a UEFI-bootable
+USB drive.
+
+## Testing
+
+The kernel is developed and tested on real hardware, currently a single AMD
+machine with 12 logical processors. Other systems may not work.
+
+`mm/slub/slub_test.c` contains stress tests and negative tests for the SLUB
+allocator. They have been run on one processor only.
+
+## Source layout
+
+| Path | Contents |
+|---|---|
+| `boot/` | UEFI bootloader |
+| `kernel/` | kernel entry point and panic |
+| `include/zos/` | public kernel headers |
+| `mm/` | memblock, buddy, SLUB and page metadata |
+| `x64/` | x86-64 code: APIC, interrupts, paging, SMP, system registers and calls |
+| `drivers/` | ACPI, hardware clocks and video |
+| `lib/` | strings, number formatting, red-black tree, random numbers |
+
+## Roadmap
+
+Next: I/O APIC interrupt routing.
+
+After that, in no fixed order:
+
+- preparing the code for multiple processors, then starting them
+- PCIe, followed by USB (xHCI), NVMe and a filesystem
+- a scheduler, user space and synchronisation primitives
 
 ## License
 

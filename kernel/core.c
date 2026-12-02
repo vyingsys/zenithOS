@@ -18,7 +18,7 @@
 #include <zos/mm/init.h>
 #include <zos/compile/initcall.h>
 
-static uint8_t* g_kernel_stack[KERNEL_STACK_SIZE] __attribute__((aligned(16)));
+static uint8_t g_kernel_stack[KERNEL_STACK_SIZE] __attribute__((aligned(16)));
 
 void kmain(BootInfo* info) {
     fb_init(info);

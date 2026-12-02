@@ -4,11 +4,14 @@
 
 #define __init __attribute__((__section__(".init.text")))
 
-typedef int (*initcall_t)(void);
+typedef struct {
+    int (*fn)(void);
+    const char* name;
+} initcall_t;
 
 #define __initcall(fn, id) \
-    static initcall_t __initcall_##fn##_##id \
-    __attribute__((__used__, __section__(".initcall" #id ".init"))) = fn
+    static const initcall_t __initcall_##fn##_##id \
+    __attribute__((__used__, __section__(".initcall" #id ".init"))) = { fn, #fn }
 
 
 #define pure_initcall(fn)           __initcall(fn, 0)

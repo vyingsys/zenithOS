@@ -15,17 +15,6 @@ SECTIONS
     .rodata : ALIGN(4096) {
         *(.rodata .rodata.*)
     }
-    _rodata_kernel_end = .;
-
-    .data : ALIGN(4096) {
-        *(.data .data.*)
-    }
-
-    .bss : ALIGN(4096) {
-        *(COMMON)
-        *(.bss .bss.*)
-    }
-
     .initcalls : ALIGN(8) {
         __initcall_start = .;
         KEEP(*(.initcall0.init))
@@ -37,6 +26,16 @@ SECTIONS
         KEEP(*(.initcall6.init))
         KEEP(*(.initcall7.init))
         __initcall_end = .;
+    }
+    _rodata_kernel_end = .;
+
+    .data : ALIGN(4096) {
+        *(.data .data.*)
+    }
+
+    .bss : ALIGN(4096) {
+        *(COMMON)
+        *(.bss .bss.*)
     }
 
     _kernel_vma_end = .;

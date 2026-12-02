@@ -139,3 +139,35 @@ bool ioapic_init(void) {
     }
     return true;
 }
+
+static int ioapic_route_gsi(uint32_t gsi, uint8_t vector, uint8_t dest, uint16_t flags) {
+    uint32_t pin = 0;
+    ioapic_t* io = ioapic_find(gsi, &pin);
+    if(io == NULL) return -ENODEV;
+    return ioapic_write_entry(io, pin, vector, dest, flags);
+}
+
+/* A GSI not covered by any I/O APIC is simply not found -> -ENODEV
+ * `masked` -> TRUE: Masks the pin / FALSE: Unmasks the pin */
+int ioapic_mask_gsi(uint32_t gsi, bool masked) {
+    uint32_t pin = 0;
+    ioapic_t* io = ioapic_find(gsi, &pin);
+    if(io == NULL) return -ENODEV;
+    return ioapic_set_mask(io, pin, masked);
+}
+
+/* Vector handler MUST be already installed
+ * `gsi_out` can be NULL
+ * The device must be ready to fire an interrupt
+ * No EOI: interrupt dispatcher already sends EOI after every interrupt */
+int ioapic_setup_isa(uint8_t irq, uint8_t vector, uint8_t dest, uint32_t* gsi_out) {
+    uint16_t flags = 0;
+    uint32_t gsi = ioapic_isa_to_gsi(irq, &flags);
+    if(gsi == GSI_INVALID) return -EINVAL;
+    int ret = ioapic_route_gsi(gsi, vector, dest, flags);
+    if(ret < 0) return ret;
+    ret = ioapic_mask_gsi(gsi, false);
+    if(ret < 0) return ret;
+    if(gsi_out != NULL) *gsi_out = gsi;
+    return 0;
+}

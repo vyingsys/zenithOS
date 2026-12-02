@@ -16,6 +16,8 @@
 #define IOAPIC_REG_VER 0x01
 #define IOAPIC_REG_REDTBL 0x10
 #define IOAPIC_RED_MASKED (1U << 16)
+#define IOAPIC_RED_POL_LOW (1U << 13)
+#define IOAPIC_RED_LEVEL (1U << 15)
 
 typedef struct {
     volatile uint32_t* base;
@@ -84,10 +86,10 @@ static int ioapic_write_entry(ioapic_t* io, uint32_t pin, uint8_t vector, uint8_
     uint8_t trigger = (flags >> 2) & 3;
     uint32_t val = vector;
     if(polarity == 3) {
-        val |= (1U << 13);
+        val |= IOAPIC_RED_POL_LOW;
     }
     if(trigger == 3) {
-        val |= (1U << 15);
+        val |= IOAPIC_RED_LEVEL;
     }
     val |= IOAPIC_RED_MASKED;
     uint8_t lo_reg = IOAPIC_REG_REDTBL + 2 * pin;

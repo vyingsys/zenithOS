@@ -69,7 +69,10 @@ void kmain(BootInfo* info) {
     }
     lapic_timer_calibrate();
     lapic_timer_start(1000);
-    ioapic_init();
+    if(!ioapic_init()) {
+        printf("\n@f[IOAPIC]: Could not inti!");
+        panic("ioapic: init failure");
+    }
     printf("\n@iGoing into hlt");
     while(1) __asm__ volatile("hlt");
 }

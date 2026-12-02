@@ -7,7 +7,6 @@
 #include <zos/fb.h>
 #include <zos/paging/mmio.h>
 #include <zos/spinlock.h>
-#include <zos/lapic.h>
 #include <zos/sys/error.h>
 
 #define IOAPIC_REGSEL 0x00
@@ -18,6 +17,11 @@
 #define IOAPIC_RED_MASKED (1U << 16)
 #define IOAPIC_RED_POL_LOW (1U << 13)
 #define IOAPIC_RED_LEVEL (1U << 15)
+
+/* Maximum destination possible due to hardware limit
+ * TODO: Maximum can be extended, but it would need IOMMU
+ */
+#define IOAPIC_MAX_DEST 0xFE
 
 typedef struct {
     volatile uint32_t* base;
@@ -80,8 +84,9 @@ static uint32_t ioapic_isa_to_gsi(uint8_t irq, uint16_t* flags) {
     return irq;
 }
 
-static int ioapic_write_entry(ioapic_t* io, uint32_t pin, uint8_t vector, uint8_t dest, uint16_t flags) {
+static int ioapic_write_entry(ioapic_t* io, uint32_t pin, uint8_t vector, uint32_t dest, uint16_t flags) {
     if(pin >= io->pin_count) return -EINVAL;
+    if(dest > IOAPIC_MAX_DEST) return -ERANGE;
     uint8_t polarity = flags & 3;
     uint8_t trigger = (flags >> 2) & 3;
     uint32_t val = vector;
@@ -94,7 +99,7 @@ static int ioapic_write_entry(ioapic_t* io, uint32_t pin, uint8_t vector, uint8_
     val |= IOAPIC_RED_MASKED;
     uint8_t lo_reg = IOAPIC_REG_REDTBL + 2 * pin;
     uint64_t rflags = spin_irqsave(&io->lock);
-    ioapic_write(io, lo_reg + 1, (uint32_t)dest << 24);
+    ioapic_write(io, lo_reg + 1, dest << 24);
     ioapic_write(io, lo_reg, val);
     spin_irqrestore(&io->lock, rflags);
     return 0;
@@ -116,12 +121,14 @@ static int ioapic_set_mask(ioapic_t* io, uint32_t pin, bool masked) {
 }
 
 bool ioapic_init(void) {
+    if(ioapic_count != 0) return false;
     const acpi_madt_info_t* madt = acpi_get_madt_info();
     if(madt == NULL) return false;
     if(madt->ioapic_count == 0) return false;
     for(uint8_t i = 0; i < madt->ioapic_count; i++) {
         ioapics[i].base = ioremap(madt->ioapics[i].address, PAGE_SIZE);
         if(ioapics[i].base == NULL) {
+            printf("\n@f[IOAPIC]: Could not map I/O APIC");
             return false;
         }
         spin_init(&ioapics[i].lock);
@@ -131,6 +138,10 @@ bool ioapic_init(void) {
         uint32_t reg = ioapic_read(&ioapics[i], IOAPIC_REG_VER);
         uint32_t ver = reg & 0xFF;
         uint32_t pin_count =  ((reg >> 16) & 0xFF) + 1;
+        if(pin_count > 120) {
+            printf("\n@f[IOAPIC]: Too many pins: %u", pin_count);
+            return false;
+        }
         ioapics[i].pin_count = pin_count;
         ioapic_count++;
         printf("\n@s[IOAPIC]: VER: %x - Address: %x", ver, madt->ioapics[i].address);
@@ -140,7 +151,8 @@ bool ioapic_init(void) {
     return true;
 }
 
-static int ioapic_route_gsi(uint32_t gsi, uint8_t vector, uint8_t dest, uint16_t flags) {
+static int ioapic_route_gsi(uint32_t gsi, uint8_t vector, uint32_t dest, uint16_t flags) {
+    if(dest > IOAPIC_MAX_DEST) return -ERANGE;
     uint32_t pin = 0;
     ioapic_t* io = ioapic_find(gsi, &pin);
     if(io == NULL) return -ENODEV;
@@ -160,7 +172,8 @@ int ioapic_mask_gsi(uint32_t gsi, bool masked) {
  * `gsi_out` can be NULL
  * The device must be ready to fire an interrupt
  * No EOI: interrupt dispatcher already sends EOI after every interrupt */
-int ioapic_setup_isa(uint8_t irq, uint8_t vector, uint8_t dest, uint32_t* gsi_out) {
+int ioapic_setup_isa(uint8_t irq, uint8_t vector, uint32_t dest, uint32_t* gsi_out) {
+    if(dest > IOAPIC_MAX_DEST) return -ERANGE;
     uint16_t flags = 0;
     uint32_t gsi = ioapic_isa_to_gsi(irq, &flags);
     if(gsi == GSI_INVALID) return -EINVAL;

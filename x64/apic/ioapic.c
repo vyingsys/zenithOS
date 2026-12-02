@@ -8,6 +8,7 @@
 #include <zos/paging/mmio.h>
 #include <zos/spinlock.h>
 #include <zos/lapic.h>
+#include <zos/sys/error.h>
 
 #define IOAPIC_REGSEL 0x00
 #define IOAPIC_WIN 0x10
@@ -77,8 +78,8 @@ static uint32_t ioapic_isa_to_gsi(uint8_t irq, uint16_t* flags) {
     return irq;
 }
 
-static void ioapic_write_entry(ioapic_t* io, uint32_t pin, uint8_t vector, uint8_t dest, uint16_t flags) {
-    if(pin >= io->pin_count) return;
+static int ioapic_write_entry(ioapic_t* io, uint32_t pin, uint8_t vector, uint8_t dest, uint16_t flags) {
+    if(pin >= io->pin_count) return -EINVAL;
     uint8_t polarity = flags & 3;
     uint8_t trigger = (flags >> 2) & 3;
     uint32_t val = vector;
@@ -94,10 +95,11 @@ static void ioapic_write_entry(ioapic_t* io, uint32_t pin, uint8_t vector, uint8
     ioapic_write(io, lo_reg + 1, (uint32_t)dest << 24);
     ioapic_write(io, lo_reg, val);
     spin_irqrestore(&io->lock, rflags);
+    return 0;
 }
 
-static void ioapic_set_mask(ioapic_t* io, uint32_t pin, bool masked) {
-    if(pin >= io->pin_count) return;
+static int ioapic_set_mask(ioapic_t* io, uint32_t pin, bool masked) {
+    if(pin >= io->pin_count) return -EINVAL;
     uint8_t lo_reg = IOAPIC_REG_REDTBL + 2 * pin;
     uint64_t rflags = spin_irqsave(&io->lock);
     uint32_t lo = ioapic_read(io, lo_reg);
@@ -108,6 +110,7 @@ static void ioapic_set_mask(ioapic_t* io, uint32_t pin, bool masked) {
     }
     ioapic_write(io, lo_reg, lo);
     spin_irqrestore(&io->lock, rflags);
+    return 0;
 }
 
 bool ioapic_init(void) {

@@ -14,6 +14,7 @@
 #include <zos/sys/error.h>
 #include <zos/x64/percpu.h>
 #include <zos/panic.h>
+#include <zos/compile/initcall.h>
 
 #define CPUID1_EDX_APIC (1U << 9)
 #define CPUID1_ECX_X2APIC (1U << 21)
@@ -55,27 +56,6 @@ typedef enum { LAPIC_XAPIC, LAPIC_X2APIC } lapic_mode_t;
 static lapic_mode_t lapic_mode;
 static volatile uint32_t* lapic_base;
 static uint32_t lapic_ticks_per_ms;
-
-bool lapic_init(void) {
-    uint32_t eax, ebx, ecx, edx;
-    __get_cpuid(1, &eax, &ebx, &ecx, &edx);
-
-    if(!(edx & CPUID1_EDX_APIC)) return false;
-    bool x2apic_cap = ecx & CPUID1_ECX_X2APIC;
-    uint64_t apic_base = rdmsr(MSR_IA32_APIC_BASE);
-    if(x2apic_cap || (apic_base & APIC_BASE_X2APIC)) {
-        lapic_mode = LAPIC_X2APIC;
-    } else {
-        lapic_mode = LAPIC_XAPIC;
-    }
-    if(lapic_mode == LAPIC_XAPIC) {
-        uint64_t phys = apic_base & APIC_BASE_ADDR_MASK;
-        lapic_base = ioremap(phys, PAGE_SIZE);
-        if(lapic_base == NULL) return false;
-    }
-    printf("\n@s[LAPIC]: Chose %s Mode", (lapic_mode == LAPIC_XAPIC) ? "xAPIC" : "x2APIC");
-    return true;
-}
 
 static uint32_t lapic_read(uint32_t reg) {
     if(lapic_mode == LAPIC_XAPIC) {
@@ -124,6 +104,66 @@ static void lapic_setup_nmi(void) {
     }
 }
 
+uint32_t lapic_get_id(void) {
+    if(lapic_mode == LAPIC_XAPIC) {
+        return lapic_read(LAPIC_REG_ID) >> 24; 
+    } else return lapic_read(LAPIC_REG_ID);
+}
+
+void lapic_eoi(void) {
+    lapic_write(LAPIC_REG_EOI, 0);
+}
+
+static void lapic_timer_calibrate(void) {
+    lapic_write(LAPIC_TIMER_DIVIDE, LAPIC_TIMER_DIV_16);
+    lapic_write(LAPIC_LVT_TIMER, lapic_read(LAPIC_LVT_TIMER) | LAPIC_LVT_MASKED);
+    lapic_write(LAPIC_TIMER_INITIAL, 0xFFFFFFFF);
+    hpet_wait_us(10000);
+    uint32_t elapsed = 0xFFFFFFFF - lapic_read(LAPIC_TIMER_CURRENT);
+    lapic_write(LAPIC_TIMER_INITIAL, 0);
+    lapic_ticks_per_ms = elapsed / 10;
+    printf("\n@s[LAPIC]: Calibrated using 10000 microseconds -> %u ticks per ms", lapic_ticks_per_ms);
+}
+
+static void lapic_timer_handler(struct interrupt_frame* frame) {
+    (void)frame;
+    get_percpu()->ticks++;
+}
+
+void lapic_timer_start(uint32_t hz) {
+    if(hz == 0) panic("lapic: called timer with hz 0");
+    uint64_t count = (uint64_t)lapic_ticks_per_ms * 1000 / hz;
+    if(count == 0) panic("lapic: timer is not calibrated");
+    int ret = irq_install_handler(LAPIC_TIMER_VECTOR, lapic_timer_handler);
+    if(ret != 0 && ret != -EEXIST) {
+        panic("lapic: could not install timer handler");
+    }
+    lapic_write(LAPIC_TIMER_DIVIDE, LAPIC_TIMER_DIV_16);
+    lapic_write(LAPIC_LVT_TIMER, LAPIC_TIMER_VECTOR | LAPIC_TIMER_PERIODIC);
+    lapic_write(LAPIC_TIMER_INITIAL, count);
+}
+
+static bool lapic_init(void) {
+    uint32_t eax, ebx, ecx, edx;
+    __get_cpuid(1, &eax, &ebx, &ecx, &edx);
+
+    if(!(edx & CPUID1_EDX_APIC)) return false;
+    bool x2apic_cap = ecx & CPUID1_ECX_X2APIC;
+    uint64_t apic_base = rdmsr(MSR_IA32_APIC_BASE);
+    if(x2apic_cap || (apic_base & APIC_BASE_X2APIC)) {
+        lapic_mode = LAPIC_X2APIC;
+    } else {
+        lapic_mode = LAPIC_XAPIC;
+    }
+    if(lapic_mode == LAPIC_XAPIC) {
+        uint64_t phys = apic_base & APIC_BASE_ADDR_MASK;
+        lapic_base = ioremap(phys, PAGE_SIZE);
+        if(lapic_base == NULL) return false;
+    }
+    printf("\n@s[LAPIC]: Chose %s Mode", (lapic_mode == LAPIC_XAPIC) ? "xAPIC" : "x2APIC");
+    return true;
+}
+
 void lapic_local_init(void) {
     uint64_t apic_base = rdmsr(MSR_IA32_APIC_BASE);
     apic_base |= APIC_BASE_ENABLE;
@@ -148,41 +188,17 @@ void lapic_local_init(void) {
     lapic_setup_nmi();
 }
 
-uint32_t lapic_get_id(void) {
-    if(lapic_mode == LAPIC_XAPIC) {
-        return lapic_read(LAPIC_REG_ID) >> 24; 
-    } else return lapic_read(LAPIC_REG_ID);
+static int lapic_start(void) {
+    if(!lapic_init()) return -EIO;
+    lapic_local_init();
+    return 0;
 }
+postcore_initcall(lapic_start);
 
-void lapic_eoi(void) {
-    lapic_write(LAPIC_REG_EOI, 0);
+static int lapic_timer_setup(void) {
+    if(!hpet_available()) return -EIO;
+    lapic_timer_calibrate();
+    lapic_timer_start(1000);
+    return 0;
 }
-
-void lapic_timer_calibrate(void) {
-    lapic_write(LAPIC_TIMER_DIVIDE, LAPIC_TIMER_DIV_16);
-    lapic_write(LAPIC_LVT_TIMER, lapic_read(LAPIC_LVT_TIMER) | LAPIC_LVT_MASKED);
-    lapic_write(LAPIC_TIMER_INITIAL, 0xFFFFFFFF);
-    hpet_wait_us(10000);
-    uint32_t elapsed = 0xFFFFFFFF - lapic_read(LAPIC_TIMER_CURRENT);
-    lapic_write(LAPIC_TIMER_INITIAL, 0);
-    lapic_ticks_per_ms = elapsed / 10;
-    printf("\n@s[LAPIC]: Calibrated using 10000 microseconds -> %u ticks per ms", lapic_ticks_per_ms);
-}
-
-static void lapic_timer_handler(struct interrupt_frame* frame) {
-    (void)frame;
-    get_percpu()->ticks++;
-}
-
-void lapic_timer_start(uint32_t hz) {
-    if(hz == 0) panic("lapic: called timer with hz 0");
-    uint64_t count = lapic_ticks_per_ms * 1000 / hz;
-    if(count == 0) panic("lapic: timer is not calibrated");
-    int ret = irq_install_handler(LAPIC_TIMER_VECTOR, lapic_timer_handler);
-    if(ret != 0 && ret != -EEXIST) {
-        panic("lapic: could not install timer handler");
-    }
-    lapic_write(LAPIC_TIMER_DIVIDE, LAPIC_TIMER_DIV_16);
-    lapic_write(LAPIC_LVT_TIMER, LAPIC_TIMER_VECTOR | LAPIC_TIMER_PERIODIC);
-    lapic_write(LAPIC_TIMER_INITIAL, count);
-}
+arch_initcall(lapic_timer_setup);

@@ -6,9 +6,6 @@
 #include <stdbool.h>
 #include <zos/compile/limits.h>
 
-int acpi_init(uint64_t rsdp_phys);
-
-
 /* =-= MADT =-= */
 typedef struct {
     uint32_t apic_id;

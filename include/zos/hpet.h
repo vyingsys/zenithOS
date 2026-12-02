@@ -2,7 +2,9 @@
 #ifndef HWCLK_HPET_H
 #define HWCLK_HPET_H
 
-bool hpet_init(void);
+#include <stdint.h>
+
+bool hpet_available(void);
 void hpet_wait_us(uint64_t us);
 
 #endif

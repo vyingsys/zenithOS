@@ -8,6 +8,7 @@
 #include <zos/paging/mmio.h>
 #include <zos/spinlock.h>
 #include <zos/sys/error.h>
+#include <zos/compile/initcall.h>
 
 #define IOAPIC_REGSEL 0x00
 #define IOAPIC_WIN 0x10
@@ -120,37 +121,6 @@ static int ioapic_set_mask(ioapic_t* io, uint32_t pin, bool masked) {
     return 0;
 }
 
-bool ioapic_init(void) {
-    if(ioapic_count != 0) return false;
-    const acpi_madt_info_t* madt = acpi_get_madt_info();
-    if(madt == NULL) return false;
-    if(madt->ioapic_count == 0) return false;
-    for(uint8_t i = 0; i < madt->ioapic_count; i++) {
-        ioapics[i].base = ioremap(madt->ioapics[i].address, PAGE_SIZE);
-        if(ioapics[i].base == NULL) {
-            printf("\n@f[IOAPIC]: Could not map I/O APIC");
-            return false;
-        }
-        spin_init(&ioapics[i].lock);
-        ioapics[i].id = madt->ioapics[i].id;
-        ioapics[i].gsi_base = madt->ioapics[i].gsi_base;
-        /* No need to take lock here */
-        uint32_t reg = ioapic_read(&ioapics[i], IOAPIC_REG_VER);
-        uint32_t ver = reg & 0xFF;
-        uint32_t pin_count =  ((reg >> 16) & 0xFF) + 1;
-        if(pin_count > 120) {
-            printf("\n@f[IOAPIC]: Too many pins: %u", pin_count);
-            return false;
-        }
-        ioapics[i].pin_count = pin_count;
-        ioapic_count++;
-        printf("\n@s[IOAPIC]: VER: %x - Address: %x", ver, madt->ioapics[i].address);
-        printf("\n@s[IOAPIC]: ID %u - GSI Base: %x - Pins: %u", madt->ioapics[i].id, madt->ioapics[i].gsi_base, ioapics[i].pin_count);
-        ioapic_mask_all(&ioapics[i]);
-    }
-    return true;
-}
-
 static int ioapic_route_gsi(uint32_t gsi, uint8_t vector, uint32_t dest, uint16_t flags) {
     if(dest > IOAPIC_MAX_DEST) return -ERANGE;
     uint32_t pin = 0;
@@ -184,3 +154,39 @@ int ioapic_setup_isa(uint8_t irq, uint8_t vector, uint32_t dest, uint32_t* gsi_o
     if(gsi_out != NULL) *gsi_out = gsi;
     return 0;
 }
+
+static bool ioapic_init(void) {
+    if(ioapic_count != 0) return false;
+    const acpi_madt_info_t* madt = acpi_get_madt_info();
+    if(madt == NULL) return false;
+    if(madt->ioapic_count == 0) return false;
+    for(uint8_t i = 0; i < madt->ioapic_count; i++) {
+        ioapics[i].base = ioremap(madt->ioapics[i].address, PAGE_SIZE);
+        if(ioapics[i].base == NULL) {
+            printf("\n@f[IOAPIC]: Could not map I/O APIC");
+            return false;
+        }
+        spin_init(&ioapics[i].lock);
+        ioapics[i].id = madt->ioapics[i].id;
+        ioapics[i].gsi_base = madt->ioapics[i].gsi_base;
+        /* No need to take lock here */
+        uint32_t reg = ioapic_read(&ioapics[i], IOAPIC_REG_VER);
+        uint32_t ver = reg & 0xFF;
+        uint32_t pin_count =  ((reg >> 16) & 0xFF) + 1;
+        if(pin_count > 120) {
+            printf("\n@f[IOAPIC]: Too many pins: %u", pin_count);
+            return false;
+        }
+        ioapics[i].pin_count = pin_count;
+        ioapic_count++;
+        printf("\n@s[IOAPIC]: VER: %x - Address: %x", ver, madt->ioapics[i].address);
+        printf("\n@s[IOAPIC]: ID %u - GSI Base: %x - Pins: %u", madt->ioapics[i].id, madt->ioapics[i].gsi_base, ioapics[i].pin_count);
+        ioapic_mask_all(&ioapics[i]);
+    }
+    return true;
+}
+
+static int ioapic_start(void) {
+    return ioapic_init() ? 0 : -EIO;
+}
+arch_initcall(ioapic_start);

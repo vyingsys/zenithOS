@@ -11,9 +11,12 @@
 #include <zos/acpi.h>
 #include "sdt.h"
 #include "internal.h"
+#include <zos/compile/initcall.h>
 
 #define RSDP_SIGNATURE "RSD PTR "
 #define XSDT_SIGNATURE "XSDT"
+
+static const xsdt_t* acpi_xsdt = NULL;
 
 static bool acpi_checksum_ok(const void* ptr, size_t len) {
     uint8_t sum = 0;
@@ -96,9 +99,25 @@ static const sdt_t* acpi_map_table(uint64_t phys) {
     return sdt;
 }
 
-static const xsdt_t* acpi_xsdt = NULL;
+const sdt_t* acpi_find_table(const char* signature) {
+    if(acpi_xsdt == NULL) return NULL;
+    uint32_t entries = (acpi_xsdt->header.len - sizeof(sdt_t)) / 8;
+    for(uint32_t i = 0; i < entries; i++) {
+        const sdt_t* table = acpi_map_table(acpi_xsdt->entries[i]);
+        if(table == NULL) continue;
+        if(acpi_signature_is(table, signature)) return table;
+        acpi_unmap(table, table->len);
+    }
+    return NULL;
+}
 
-int acpi_init(uint64_t rsdp_phys) {
+void acpi_release_table(const sdt_t* table) {
+    if(table != NULL) {
+        acpi_unmap(table, table->len);
+    }
+}
+
+static int acpi_init(uint64_t rsdp_phys) {
     if(acpi_xsdt != NULL) return -EEXIST;
     uint64_t xsdt = 0;
     int ret = acpi_validate_rsdp(rsdp_phys, &xsdt);
@@ -120,20 +139,7 @@ int acpi_init(uint64_t rsdp_phys) {
     return 0;
 }
 
-const sdt_t* acpi_find_table(const char* signature) {
-    if(acpi_xsdt == NULL) return NULL;
-    uint32_t entries = (acpi_xsdt->header.len - sizeof(sdt_t)) / 8;
-    for(uint32_t i = 0; i < entries; i++) {
-        const sdt_t* table = acpi_map_table(acpi_xsdt->entries[i]);
-        if(table == NULL) continue;
-        if(acpi_signature_is(table, signature)) return table;
-        acpi_unmap(table, table->len);
-    }
-    return NULL;
+static int acpi_start(void) {
+    return acpi_init(boot_info()->RsdpAddress);
 }
-
-void acpi_release_table(const sdt_t* table) {
-    if(table != NULL) {
-        acpi_unmap(table, table->len);
-    }
-}
+core_initcall(acpi_start);

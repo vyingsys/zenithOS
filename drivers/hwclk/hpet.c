@@ -8,6 +8,8 @@
 #include <zos/paging/mmio.h>
 #include <zos/compile/limits.h>
 #include <zos/panic.h>
+#include <zos/sys/error.h>
+#include <zos/compile/initcall.h>
 
 #define HPET_CAPABILITY_REG 0x000
 #define HPET_CONFIG_REG 0x010
@@ -19,6 +21,10 @@ static volatile uint64_t* hpet_base = NULL;
 static uint32_t hpet_period = 0;
 static bool counter_is_64bit = false;
 
+bool hpet_available(void) {
+    return hpet_base != NULL;
+}
+
 #define MICROSEC2TICKS(us) (((uint64_t)(us) * 1000000000ULL) / hpet_period)
 
 static uint64_t hpet_read(uint64_t reg) {
@@ -29,7 +35,21 @@ static void hpet_write(uint64_t reg, uint64_t val) {
     hpet_base[reg / 8] = val;
 }
 
-bool hpet_init(void) {
+void hpet_wait_us(uint64_t us) {
+    if(hpet_base == NULL) panic("hpet: calibration with NULL base");
+    uint64_t mask = (counter_is_64bit) ? 0xFFFFFFFFFFFFFFFF : 0xFFFFFFFF;
+    uint64_t prev = hpet_read(HPET_COUNTER_REG);
+    uint64_t ticks = MICROSEC2TICKS(us);
+    uint64_t passed = 0;
+    while(passed < ticks) {
+        uint64_t now = hpet_read(HPET_COUNTER_REG);
+        passed += (now - prev) & mask;
+        prev = now;
+        __asm__ volatile("pause");
+    }
+}
+
+static bool hpet_init(void) {
     const acpi_hpet_info_t* hpet = acpi_get_hpet_info();
     if(hpet == NULL) return false;
     hpet_base = ioremap(hpet->phys, PAGE_SIZE);
@@ -47,16 +67,7 @@ bool hpet_init(void) {
     return true;
 }
 
-void hpet_wait_us(uint64_t us) {
-    if(hpet_base == NULL) panic("hpet: calibration with NULL base");
-    uint64_t mask = (counter_is_64bit) ? 0xFFFFFFFFFFFFFFFF : 0xFFFFFFFF;
-    uint64_t prev = hpet_read(HPET_COUNTER_REG);
-    uint64_t ticks = MICROSEC2TICKS(us);
-    uint64_t passed = 0;
-    while(passed < ticks) {
-        uint64_t now = hpet_read(HPET_COUNTER_REG);
-        passed += (now - prev) & mask;
-        prev = now;
-        __asm__ volatile("pause");
-    }
+static int hpet_start(void) {
+    return hpet_init() ? 0 : -ENODEV;
 }
+postcore_initcall(hpet_start);

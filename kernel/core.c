@@ -16,6 +16,7 @@
 #include <zos/hpet.h>
 #include <zos/ioapic.h>
 #include <zos/mm/init.h>
+#include <zos/compile/initcall.h>
 
 static uint8_t* g_kernel_stack[KERNEL_STACK_SIZE] __attribute__((aligned(16)));
 
@@ -32,24 +33,7 @@ void kmain(BootInfo* info) {
 
     interrupts_init(bsp);
     if(!mm_init(info, boot_info_slot())) panic("mm: init failure");
-    int err = acpi_init(boot_info()->RsdpAddress);
-    if(err != 0) {
-        printf("\n@f[ACPI]: Fail");
-    } else printf("\n@s[ACPI]: Ok");
-    if(!lapic_init()) {
-        printf("\n@f[LAPIC]: Could not init!");
-        panic("lapic: init failure");
-    }
-    lapic_local_init();
-    if(!hpet_init()) {
-        printf("\n@f[HPET]: Could not init!");
-    }
-    lapic_timer_calibrate();
-    lapic_timer_start(1000);
-    if(!ioapic_init()) {
-        printf("\n@f[IOAPIC]: Could not init!");
-        panic("ioapic: init failure");
-    }
+    do_initcalls();
     printf("\n@iGoing into hlt");
     while(1) __asm__ volatile("hlt");
 }

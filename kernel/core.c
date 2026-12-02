@@ -2,32 +2,22 @@
 #include <stdint.h>
 #include <zos/compile/limits.h>
 #include <zos/bootInfo.h>
-#include <efi/efiTypes.h>
 #include <zos/fb.h>
 #include <zos/rtc.h>
 #include <zos/x64/percpu.h>
 #include <zos/x64/smp.h>
 #include <zos/int.h>
 #include <zos/panic.h>
-#include <zos/mm/efi_mmap.h>
 #include <zos/string.h>
 #include <zos/spinlock_types.h>
-#include <zos/memblock.h>
-#include <zos/mm/page.h>
-#include <zos/mm/buddy.h>
-#include <zos/mm/slub.h>
 #include <zos/paging/mmio.h>
 #include <zos/acpi.h>
 #include <zos/lapic.h>
 #include <zos/hpet.h>
 #include <zos/ioapic.h>
+#include <zos/mm/init.h>
 
 static uint8_t* g_kernel_stack[KERNEL_STACK_SIZE] __attribute__((aligned(16)));
-extern void early_page_init(BootInfo* info, BootInfo* vinfo);
-extern void epa_destroy_identity(void);
-extern void setup_buddy();
-extern bool fpa_takeover(BootInfo* info);
-static BootInfo g_info;
 
 void kmain(BootInfo* info) {
     fb_init(info);
@@ -41,21 +31,8 @@ void kmain(BootInfo* info) {
     bsp->kernel_rsp = (uint64_t)(g_kernel_stack + KERNEL_STACK_SIZE) & ~0xFULL;
 
     interrupts_init(bsp);
-    setup_memblock(info);
-    early_page_init(info, &g_info);
-    info = &g_info;
-    metadata_init(info);
-    setup_buddy();
-    epa_destroy_identity();
-    if(slub_init_global() < 0) {
-        printf("\n@f[SLUB]: Could not init!");
-        panic("slub: init failure");
-    }
-    if(!fpa_takeover(info)) {
-        printf("\n@f[FPA]: Could not init!");
-        panic("fpa: init failure");
-    }
-    int err = acpi_init(info->RsdpAddress);
+    if(!mm_init(info, boot_info_slot())) panic("mm: init failure");
+    int err = acpi_init(boot_info()->RsdpAddress);
     if(err != 0) {
         printf("\n@f[ACPI]: Fail");
     } else printf("\n@s[ACPI]: Ok");
@@ -70,7 +47,7 @@ void kmain(BootInfo* info) {
     lapic_timer_calibrate();
     lapic_timer_start(1000);
     if(!ioapic_init()) {
-        printf("\n@f[IOAPIC]: Could not inti!");
+        printf("\n@f[IOAPIC]: Could not init!");
         panic("ioapic: init failure");
     }
     printf("\n@iGoing into hlt");

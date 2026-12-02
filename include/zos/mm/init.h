@@ -1,0 +1,10 @@
+/* SPDX-License-Identifier: GPL-2.0-only */
+#ifndef MM_INIT_H
+#define MM_INIT_H
+
+#include <stdbool.h>
+#include <zos/bootInfo.h>
+
+bool mm_init(BootInfo* info, BootInfo* vinfo);
+
+#endif

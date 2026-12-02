@@ -40,4 +40,8 @@ typedef struct BootInfo {
     UINT64 RsdpAddress;
 } BootInfo;
 
+/* KERNEL ONLY - DO NOT USE IN boot/ */
+const BootInfo* boot_info(void);
+BootInfo* boot_info_slot(void);
+
 #endif

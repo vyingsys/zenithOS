@@ -140,7 +140,9 @@ irq_stub:
     call irq_handler
     mov rsp, rbx
 
-    mov rbx, rsp
+    ; TODO(sched): call preempt_check() here. rsp is still the frame pointer
+    ; (rbx == rsp): keep the stack 16-byte aligned (and rsp, -16), cld, and
+    ; restore rsp from rbx afterwards, unless the switch changes stacks.
     ; and rsp, -16
     ; cld
     ; call preempt_check
@@ -183,7 +185,8 @@ irq_s%1:
 %assign irq_num irq_num+1
 %endrep
 
-section .data
+section .rodata
+align 8
 global irq_stub_table
 irq_stub_table:
 %assign i 0

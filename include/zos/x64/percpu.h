@@ -3,6 +3,7 @@
 #define PERCPU_H
 
 #include <stdint.h>
+#include <stddef.h>
 
 typedef enum {
     CPU_INITIALISED = 0x1

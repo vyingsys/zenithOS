@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 #include <zos/compile/limits.h>
 #include <zos/x64/percpu.h>
+#include <zos/x64/segments.h>
 #include "tss.h"
 #include "gdt.h"
 
@@ -20,7 +21,7 @@ void tss_init(percpu_t* cpu, TSSDesc_t* desc) {
     uint64_t base  = (uint64_t)cpu->tss;
     uint32_t limit = sizeof(tss_t) - 1;
 
-    uint16_t selector = 0x30;
+    uint16_t selector = TSS_SEL;
     desc->limit_lo   = limit & 0xFFFF;
     desc->base_lo    = base  & 0xFFFF;
     desc->base_mid   = (base  >> 16) & 0xFF;

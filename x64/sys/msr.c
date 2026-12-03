@@ -2,6 +2,7 @@
 #include "msr.h"
 #include <zos/x64/percpu.h>
 #include <zos/paging/pat.h>
+#include <zos/x64/segments.h>
 #include <zos/fb.h>
 #include <stdint.h>
 #include <stddef.h>
@@ -12,7 +13,10 @@ void msr_init(percpu_t* cpu) {
     wrmsr(MSR_IA32_GS_BASE, (uint64_t)cpu);
     wrmsr(MSR_IA32_KERNEL_GS_BASE, 0);
 
-    uint64_t star = (0x1BULL << 48) | (0x08ULL << 32);
+    /* SYSRET base with RPL=3 baked in: some AMD CPUs do not OR it into the
+     * selectors that sysretq loads.
+     * CS = base + 16 = 0x2B. KERNEL_CS keeps RPL 0. */
+    uint64_t star = ((SYSRET_BASE | 3ULL) << 48) | (KERNEL_CS << 32);
     wrmsr(MSR_IA32_STAR, star);
 
     wrmsr(MSR_IA32_LSTAR, (uint64_t)syscall_entry);

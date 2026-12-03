@@ -2,6 +2,7 @@
 #include <stdint.h>
 #include <zos/compile/limits.h>
 #include <zos/x64/percpu.h>
+#include <zos/x64/segments.h>
 #include "gdt.h"
 #include "tss.h"
 
@@ -10,7 +11,7 @@ extern void lgdt(GDTDesc_t *gdtr);
 typedef struct {
     gdt_entry_t entries[6];
     TSSDesc_t   tss;
-} __attribute__((packed)) gdt_table_t;
+} __attribute__((packed)) __attribute__((aligned(64))) gdt_table_t;
 
 static gdt_table_t cpu_gdt[MAX_SUPPORTED_CPUS];
 

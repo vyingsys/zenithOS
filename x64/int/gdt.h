@@ -33,13 +33,6 @@ typedef struct {
 #define GDT_FLAGS_DB        0x00 // Bit 54
 #define GDT_FLAGS_GRAN_4KB  0x01 // Bit 55
 
-/* Segment */
-#define KERNEL_CS 0x8
-#define KERNEL_DS 0x10
-#define SYSRET 0x18
-#define USER_DS 0x20
-#define USER_CS 0x28
-
 void gdt_init_table(uint32_t id);
 struct percpu_t;
 void gdt_load(struct percpu_t* cpu);

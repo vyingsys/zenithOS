@@ -5,6 +5,6 @@
 #include <stdint.h>
 
 struct percpu_t;
-percpu_t* smp_get_percpu(uint32_t id);
+struct percpu_t* smp_get_percpu(uint32_t id);
 
 #endif

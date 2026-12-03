@@ -127,7 +127,7 @@ static void lapic_timer_calibrate(void) {
 
 static void lapic_timer_handler(struct interrupt_frame* frame) {
     (void)frame;
-    get_percpu()->ticks++;
+    __atomic_fetch_add(&get_percpu()->ticks, 1, __ATOMIC_RELAXED);
 }
 
 void lapic_timer_start(uint32_t hz) {

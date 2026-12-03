@@ -4,6 +4,10 @@
 
 #include <stdint.h>
 
+typedef enum {
+    CPU_INITIALISED = 0x1
+} cpu_flags_e;
+
 struct tss;
 struct sched_percpu;
 struct ipi_queue;
@@ -20,12 +24,17 @@ typedef struct percpu_t {
     struct sched_percpu* sched;
     struct ipi_queue* ipi_queue;
 
-    volatile uint8_t online;
-    volatile uint64_t ticks;
-    volatile uint16_t flags;
+    /* Accessed only via __atomic__* builtins */
+    uint8_t online;
+    uint64_t ticks;
+    uint16_t flags;
 
     struct kmem_cache* cache[9];
 } __attribute__((aligned(64))) percpu_t;
+
+_Static_assert(offsetof(percpu_t, self) == 0, "gs:0 (get_percpu)");
+_Static_assert(offsetof(percpu_t, kernel_rsp) == 8, "gs:8 (syscall.asm)");
+_Static_assert(offsetof(percpu_t, user_rsp_stack) == 16, "gs:16 (syscall.asm)");
 
 static inline percpu_t* get_percpu(void) {
     percpu_t* self;
@@ -35,7 +44,7 @@ static inline percpu_t* get_percpu(void) {
 
 /* Function specific to CPUs with rdpid flag active.
  * Causes #UD on CPUs with rdpid flag inactive .
- * Check lapic_local_init */
+ * Valid only after msr_init(): TSC_AUX is 0 on boot */
 static inline uint32_t get_cpu_id(void) {
     uint32_t cpu_id;
     asm volatile("rdpid %0" : "=r"(cpu_id));

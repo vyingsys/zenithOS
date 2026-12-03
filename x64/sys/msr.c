@@ -9,6 +9,13 @@
 
 extern void syscall_entry(void);
 
+#define RFLAGS_TF (1ULL << 8)
+#define RFLAGS_IF (1ULL << 9)
+#define RFLAGS_DF (1ULL << 10)
+#define RFLAGS_NT (1ULL << 14)
+#define RFLAGS_AC (1ULL << 18)
+#define SYSCALL_FMASK (RFLAGS_TF | RFLAGS_IF | RFLAGS_DF | RFLAGS_NT | RFLAGS_AC)
+
 void msr_init(percpu_t* cpu) {
     wrmsr(MSR_IA32_GS_BASE, (uint64_t)cpu);
     wrmsr(MSR_IA32_KERNEL_GS_BASE, 0);
@@ -21,7 +28,7 @@ void msr_init(percpu_t* cpu) {
 
     wrmsr(MSR_IA32_LSTAR, (uint64_t)syscall_entry);
 
-    wrmsr(MSR_IA32_FMASK, 0x200);
+    wrmsr(MSR_IA32_FMASK, SYSCALL_FMASK);
 
     uint64_t efer = rdmsr(MSR_IA32_EFER);
     efer |= (1 << 0) | (1 << 11);

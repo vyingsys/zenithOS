@@ -3,7 +3,7 @@
 #define SPINLOCK_TYPES_H
 
 typedef struct {
-    volatile int lock;
+    int lock;
 } __attribute__((aligned(64))) spinlock_t;
 
 #endif

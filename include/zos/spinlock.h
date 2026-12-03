@@ -14,7 +14,7 @@ static inline void spin_lock(spinlock_t *lock) {
         if(!__atomic_exchange_n(&lock->lock, 1, __ATOMIC_ACQUIRE))
             return;
         while(__atomic_load_n(&lock->lock, __ATOMIC_RELAXED))
-            asm volatile("pause");
+            __builtin_ia32_pause();
     }
 }
 
@@ -45,7 +45,8 @@ static inline void irqrestore(uint64_t rflags) {
 }
 
 static inline int spin_trylock(spinlock_t *lock) {
-    return !__atomic_exchange_n(&lock->lock, 1, __ATOMIC_ACQUIRE);
+    return !__atomic_load_n(&lock->lock, __ATOMIC_RELAXED) &&
+           !__atomic_exchange_n(&lock->lock, 1, __ATOMIC_ACQUIRE);
 }
 
 #endif // SPINLOCK_H

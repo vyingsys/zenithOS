@@ -141,7 +141,8 @@ int ioapic_mask_gsi(uint32_t gsi, bool masked) {
 /* Vector handler MUST be already installed
  * `gsi_out` can be NULL
  * The device must be ready to fire an interrupt
- * No EOI: interrupt dispatcher already sends EOI after every interrupt */
+ * No EOI: interrupt dispatcher already sends EOI after every interrupt
+ * `dest` is APIC ID */
 int ioapic_setup_isa(uint8_t irq, uint8_t vector, uint32_t dest, uint32_t* gsi_out) {
     if(dest > IOAPIC_MAX_DEST) return -ERANGE;
     uint16_t flags = 0;

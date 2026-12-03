@@ -71,6 +71,9 @@ isr_stub:
     push r14
     push r15
 
+    ; cs is at offset 15*8 + 2*8 + 8 = 144 (see interrupt_frame).
+    ; TODO(SMP/NMI): trusting CS is wrong for vectors 1, 2, 8, 18: they can
+    ; arrive between syscall and swapgs. Use paranoid entry there.
     test qword [rsp + 144], 3
     jz .from_kernel
     swapgs

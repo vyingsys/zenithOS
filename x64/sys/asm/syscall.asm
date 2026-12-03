@@ -2,6 +2,12 @@
 [bits 64]
 global syscall_entry
 extern syscall_handler
+
+; TODO(SMP/NMI): entry is NOT NMI-safe. Windows in ring 0 with user state:
+;   - syscall -> mov rsp,[gs:8]   RSP = user stack; GS = user until swapgs
+;   - pop rsp -> sysret           RSP = user stack; GS = user after swapgs
+; NMI/#DF have IST; #MC (18) and #DB (1) do NOT. Needs paranoid entry
+; (rdmsr GS_BASE instead of trusting CS) + IST for vectors 1 and 18.
 syscall_entry:
     swapgs
     mov [gs:16], rsp
@@ -32,6 +38,8 @@ syscall_entry:
     add rsp, 8
     pop rcx
     pop r11
+    ; RSP = user stack while still in ring 0. GS_BASE is the kernel's until the
+    ; swapgs below, the user's after it. See TODO(SMP/NMI) above.
     pop rsp
 
     swapgs

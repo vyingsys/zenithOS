@@ -27,6 +27,7 @@ page_table_t* alloc_table(void) {
     return addr;
 }
 
+/* Caller must hold lock */
 /* If return value is NULL when alloc == true => OOM */
 static uint64_t* walk(page_table_t* pml4, uint64_t virt, pt_level_t target, bool alloc, pt_level_t* reached_level) {
     page_table_t* table = pml4;
@@ -92,6 +93,7 @@ bool pt_translate(page_root_t* root, uint64_t virt, uint64_t* phys) {
     return true;
 }
 
+/* Caller must hold lock */
 static bool pt_split(uint64_t* entry, pt_level_t level) {
     if(level == PT_LEVEL_PML4 || level == PT_LEVEL_PT) return false;
     if(!(PTE_IS_PRESENT(*entry) && (*entry & PG_SIZE))) return false;
@@ -107,6 +109,7 @@ static bool pt_split(uint64_t* entry, pt_level_t level) {
     return true;
 }
 
+/* Caller must hold lock */
 static void reclaim_one(page_root_t* root, uint64_t a, pt_level_t level) {
     if(level == PT_LEVEL_PT) return;
     pt_level_t lvl = PT_LEVEL_PT;
@@ -120,6 +123,7 @@ static void reclaim_one(page_root_t* root, uint64_t a, pt_level_t level) {
     buddy_free(child, 0);
 }
 
+/* Caller must hold lock */
 static void __pt_reclaim(page_root_t* root, uint64_t virt, uint64_t size) {
     for(int l = PT_LEVEL_PD; l <= PT_LEVEL_PDPT; l++) {
         pt_level_t level = (pt_level_t)l;
@@ -130,6 +134,7 @@ static void __pt_reclaim(page_root_t* root, uint64_t virt, uint64_t size) {
     }
 }
 
+/* Caller must hold lock */
 static int __pt_unmap(page_root_t* root, uint64_t virt, uint64_t size) {
     if((virt | size) & (PAGE_SIZE - 1)) return -EINVAL;
     if(size == 0) return -EINVAL;

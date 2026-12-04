@@ -34,7 +34,6 @@ static void build_map(BootInfo* info) {
                 attr.global = false;
                 attr.cache = CACHE_WB;
                 if(pt_map(get_fpa_root(), P2V_ADDR(base), base, size, &attr) < 0) {
-                    printf("@f1st");
                     panic("fpa: fail on map");
                 }
                 break;
@@ -52,7 +51,6 @@ static void build_map(BootInfo* info) {
     attr.global = false;
     attr.cache = CACHE_WC;
     if(pt_map(get_fpa_root(), P2V_ADDR(fb_4kb), fb_4kb, fb_end - fb_4kb, &attr) < 0) {
-        printf("@f2nd");
         panic("fpa: fail on map");
     }
     if(!PTE_IS_PRESENT(get_fpa_root()->pml4->entries[PML4_INDEX(PAGE_OFFSET)])) panic("fpa: could not make hhdm");

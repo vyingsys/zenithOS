@@ -142,7 +142,6 @@ int vma_init(void) {
     vma_cache = kmem_cache_create("vma node cache", sizeof(struct vma), 8, SLAB_POISON);
     vma_tree_cache = kmem_cache_create("vma tree cache", sizeof(struct vma_tree), 8, SLAB_POISON);
     if(vma_cache == NULL || vma_tree_cache == NULL) {
-        vma_cache = NULL;
         return -ENOMEM;
     }
     return 0;

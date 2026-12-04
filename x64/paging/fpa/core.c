@@ -7,6 +7,7 @@
 #include <zos/spinlock.h>
 #include <zos/compile/limits.h>
 #include <zos/sys/error.h>
+#include <zos/spinlock.h>
 #include "fpa.h"
 #include "core.h"
 #include <stdint.h>
@@ -63,7 +64,7 @@ static uint64_t* walk(page_table_t* pml4, uint64_t virt, pt_level_t target, bool
                 if(new_table == NULL) {
                     return NULL;
                 }
-                *entry = V2P_ADDR(new_table) | PG_PRESENT | PG_WRITABLE;
+                pte_set(entry, V2P_ADDR(new_table) | PG_PRESENT | PG_WRITABLE);
             }
         }
         if((i == PT_LEVEL_PD || i == PT_LEVEL_PDPT) && (*entry & PG_SIZE)) {
@@ -102,7 +103,7 @@ static bool pt_split(uint64_t* entry, pt_level_t level) {
     for(uint32_t i = 0; i < 512; i++) {
         new_table->entries[i] = (phys_base + i * size) | flags_to_entry(&attr, (pt_level_t)(level - 1));
     }
-    *entry = V2P_ADDR(new_table) | ((attr.user) ? (PG_PRESENT | PG_WRITABLE | PG_US) : (PG_PRESENT | PG_WRITABLE));
+    pte_set(entry, V2P_ADDR(new_table) | ((attr.user) ? (PG_PRESENT | PG_WRITABLE | PG_US) : (PG_PRESENT | PG_WRITABLE)));
     return true;
 }
 
@@ -114,7 +115,7 @@ static void reclaim_one(page_root_t* root, uint64_t a, pt_level_t level) {
     if(!PTE_IS_PRESENT(*e) || (*e & PG_SIZE)) return;
     page_table_t* child = table_from_entry(*e, level);
     if(!table_is_empty(child)) return;
-    *e = 0;
+    pte_set(e, 0);
     tlb_flush_range(a, 1ULL << (12 + 9 * level));
     buddy_free(child, 0);
 }
@@ -150,7 +151,7 @@ static int __pt_unmap(page_root_t* root, uint64_t virt, uint64_t size) {
         }
         uint64_t sz = 1ULL << (12 + 9 * reached_level);
         if((virt & (sz - 1)) == 0 && size >= sz) {
-            *entry = 0;
+            pte_set(entry, 0);
             virt += sz;
             size -= sz;
         } else {
@@ -197,7 +198,7 @@ int pt_map(page_root_t* root, uint64_t virt, uint64_t phys, uint64_t size, const
             goto out;
         }
         if(!PTE_IS_PRESENT(*entry)) {
-            *entry = phys | flags_to_entry(attr, lvl);
+            pte_set(entry, phys | flags_to_entry(attr, lvl));
             virt += sz;
             phys += sz;
             size -= sz;
@@ -207,7 +208,7 @@ int pt_map(page_root_t* root, uint64_t virt, uint64_t phys, uint64_t size, const
                 ret = -EEXIST;
                 goto out;
             }
-            *entry = phys | flags_to_entry(attr, lvl);
+            pte_set(entry, phys | flags_to_entry(attr, lvl));
             tlb_flush_range(virt, sz);
             buddy_free((void*)old, 0);
             virt += sz;
@@ -260,7 +261,7 @@ bool pt_protect(page_root_t* root, uint64_t virt, uint64_t size, const page_attr
         }
         uint64_t sz = 1ULL << (12 + 9 * reached_level);
         if((virt & (sz - 1)) == 0 && size >= sz) {
-            *entry = entry_addr(*entry, reached_level, true) | flags_to_entry(attr, reached_level);
+            pte_set(entry, entry_addr(*entry, reached_level, true) | flags_to_entry(attr, reached_level));
             virt += sz;
             size -= sz;
         } else {

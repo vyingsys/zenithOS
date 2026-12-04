@@ -3,6 +3,7 @@
 #define MM_INTERNAL_FPA_H
 
 #include <zos/paging/pat.h>
+#include <zos/virt.h>
 #include "../page_table.h"
 #include <stdbool.h>
 #include <stdint.h>
@@ -131,6 +132,10 @@ static inline void tlb_flush_range(uint64_t virt, uint64_t size) {
         }
     }
     /* IPI TLB SHOOTDOWN */
+}
+
+static inline void pte_set(uint64_t* entry, uint64_t val) {
+    __atomic_store_n(entry, val, __ATOMIC_RELEASE);
 }
 
 page_table_t* alloc_table(void);

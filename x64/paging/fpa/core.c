@@ -7,7 +7,6 @@
 #include <zos/spinlock.h>
 #include <zos/compile/limits.h>
 #include <zos/sys/error.h>
-#include <zos/spinlock.h>
 #include "fpa.h"
 #include "core.h"
 #include <stdint.h>

@@ -4,6 +4,7 @@
 
 #include "../page_table.h"
 #include "fpa.h"
+#include <zos/spinlock.h>
 #include <stdint.h>
 #include <stdbool.h>
 

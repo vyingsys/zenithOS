@@ -55,7 +55,6 @@ void* mmio_map(uint64_t phys, uint64_t size, mmio_prot_t prot, cache_types_t cac
         goto fail;
     }
     if(vma_insert(mmio_vt, vma, NULL) != 0) {
-        printf("@ffail insert");
         vma_free_node(vma);
         goto fail;
     }

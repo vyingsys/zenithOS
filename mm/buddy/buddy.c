@@ -17,6 +17,8 @@
 #define PGFL_CHECK_AT_FREE (PGFL_ALWAYS_FORBIDDEN | PGFL_UNDEFINED | PGFL_FREE | PGFL_SLAB | PGFL_RESERVED)
 #define PGFL_CHECK_AT_PREP  (PGFL_ALWAYS_FORBIDDEN | PGFL_UNDEFINED | PGFL_FREE | PGFL_SLAB | PGFL_RESERVED)
 
+/* Locking: one lock per zone, IRQs off. A buddy pair never spans two zones,
+ * so one lock covers a whole merge. */
 static zone_t zones[ZONE_COUNT];
 
 static const uint64_t zone_limits[ZONE_COUNT] = {
@@ -208,6 +210,8 @@ void buddy_free(void* addr, uint8_t order) {
     spin_irqrestore(&zone->lock, rflags);
 }
 
+/* PageAdopt() writes page metadata without the zone lock: the range must not
+ * be reachable by the allocator yet (boot, or freshly retired memory). */
 void buddy_donate(uint64_t phys_start, uint64_t phys_end) {
     uint64_t start_pfn = PHYS2PFN(phys_start);
     uint64_t end_pfn = PHYS2PFN(phys_end);
@@ -617,6 +621,10 @@ void setup_buddy(void) {
 
 uint64_t buddy_available_pages(void) {
     uint64_t pages = 0;
-    for(int i = 0; i < ZONE_COUNT; i++) pages += zones[i].free_pages;
+    for(int i = 0; i < ZONE_COUNT; i++) {
+        uint64_t rflags = spin_irqsave(&zones[i].lock);
+        pages += zones[i].free_pages;
+        spin_irqrestore(&zones[i].lock, rflags);
+    }
     return pages;
 }

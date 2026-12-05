@@ -26,6 +26,8 @@ struct vma_tree {
 };
 
 /* Caller takes their lock - VMA is lockless by itself */
+/* Pointers returned by vma_find_containing()/vma_check_overlap() are valid only
+ * while the caller holds vt->lock: another core may vma_remove() them. */
 struct vma *vma_find_containing(struct vma_tree *vt, uint64_t addr);
 struct vma *vma_check_overlap(struct vma_tree *vt, uint64_t start, uint64_t end);
 int vma_insert(struct vma_tree *vt, struct vma *new_vma, struct vma **conflict);
@@ -38,6 +40,7 @@ int vma_insert(struct vma_tree *vt, struct vma *new_vma, struct vma **conflict);
  */
 bool vma_find_gap(struct vma_tree *vt, uint64_t size, uint64_t align, uint64_t phase, uint64_t guard, uint64_t* out_addr);
 void vma_remove(struct vma_tree *vt, struct vma *victim);
+/* The tree must be unreachable: caller must NOT hold vt->lock (it is freed here). */
 void vma_erase_tree(struct vma_tree *vt);
 int vma_init(void);
 struct vma_tree *vma_create_instance(uint64_t lower_bound, uint64_t upper_bound);

@@ -28,6 +28,7 @@ typedef struct kmem_cache {
     struct page* free;
     uint32_t free_count;
 
+    /* Slot i is written only by CPU i (under lock), except by destroy. */
     struct page* cpu_slab[MAX_SUPPORTED_CPUS];
 } kmem_cache_t;
 

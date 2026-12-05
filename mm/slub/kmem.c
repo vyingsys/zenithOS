@@ -280,6 +280,8 @@ static void slab_destroy(kmem_cache_t *cache, page_t *page) {
     buddy_free(page_virt, SLUB_BUDDY_ORDER);
 }
 
+/* The caller guarantees nobody uses the cache concurrently: this walks and
+ * clears every CPU's cpu_slab[] while their fast paths run without the lock. */
 bool kmem_cache_destroy(kmem_cache_t *cache) {
     if(cache == NULL)
 	return false;
@@ -313,6 +315,10 @@ bool kmem_cache_destroy(kmem_cache_t *cache) {
         return false;
 }
 
+/* Fast path: lockless, IRQs off. INVARIANT: a slab is popped
+ * only by the CPU that froze it; frozen slabs are in no list and remote
+ * frees only CAS-push into them. Freeze/unfreeze and list moves happen
+ * under cache->lock. */
 void *kmem_cache_alloc(kmem_cache_t *cache) {
     if(cache == NULL)
 	return NULL;

@@ -43,6 +43,8 @@ static void set_range_page(uint64_t start, uint64_t end, page_type_t type, uint6
     set_range_page_type(start, end, type);
 }
 
+/* Some machines may have an huge max_pfn, thus panic is to be
+ * expected at boot. Will be fixed with SPARSEMEM-type of array. */
 static void allocate_array(void) {
     max_pfn = memblock_get_max_pfn();
     uint64_t size = max_pfn * sizeof(page_t);

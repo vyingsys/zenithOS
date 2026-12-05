@@ -243,7 +243,10 @@ uint64_t memblock_alloc(uint64_t size, const char* name) {
     if(g_memblock.reserved.used_entries == g_memblock.reserved.capacity) {
         reserved_resize(0, 0);
     }
-    if(_find_free_region(size, 0, 0, &addr)) panic("memblock: out of memory");
+    if(_find_free_region(size, 0, 0, &addr)) {
+        printf("\n@f[MEM]: Could not find free region with size %x. Name: %s", size, name);
+        panic("memblock: out of memory");
+    }
     memblock_reserve(addr, size, name);
     return addr;
 }

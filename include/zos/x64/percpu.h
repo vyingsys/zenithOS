@@ -18,7 +18,7 @@ typedef struct percpu_t {
     struct percpu_t* self;
     uint64_t kernel_rsp;
     uint64_t user_rsp_stack;
-    uint64_t cpu_id;
+    uint16_t cpu_id;
     uint64_t apic_id;
 
     struct tss* tss;

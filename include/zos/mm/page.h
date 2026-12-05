@@ -49,9 +49,9 @@ typedef struct page {
 } page_t;
 
 #define PAGE_FLAG(uname, bit) \
-static inline bool Page##uname(page_t* page) { return (page->flags & (bit)) != 0; } \
-static inline void SetPage##uname(page_t* page) { page->flags |= (bit); } \
-static inline void ClearPage##uname(page_t* page) { page->flags &= ~(bit); } \
+static inline bool Page##uname(page_t* page) { return (__atomic_load_n(&page->flags, __ATOMIC_RELAXED) & (bit)) != 0; } \
+static inline void SetPage##uname(page_t* page) { __atomic_fetch_or(&page->flags, (bit), __ATOMIC_RELAXED); } \
+static inline void ClearPage##uname(page_t* page) { __atomic_fetch_and(&page->flags, ~(bit), __ATOMIC_RELAXED); } \
 static inline bool TestSetPage##uname(page_t* page) { return (__atomic_fetch_or(&page->flags, (bit), __ATOMIC_RELAXED) & (bit)) != 0; } \
 static inline bool TestClearPage##uname(page_t* page) { return (__atomic_fetch_and(&page->flags, ~(bit), __ATOMIC_RELAXED) & (bit)) != 0; }
 
@@ -70,13 +70,14 @@ PAGE_FLAG(Reserved, PGFL_RESERVED)
 /* If flags == 0, then PageCheck is a PROIBITION check - if any flag (masked) is active, it returns 1 */
 /* If flags > 0, then PageCheck is a WHITELIST check - if there's at least one flag NOT present in the   given flags, it returns 1*/
 static inline bool PageCheck(page_t* page, uint64_t mask, uint64_t flags) {
-    if((page->flags & mask) &~ (flags)) return 1;
+    uint64_t f = __atomic_load_n(&page->flags, __ATOMIC_RELAXED);
+    if((f & mask) &~ (flags)) return 1;
     return 0;
 }
 
 static inline void PageAdopt(page_t* page, uint8_t order) {
-    page->flags &= PAGE_BUDDY_ADOPT_MASK;
-    page->order = order;
+    __atomic_fetch_and(&page->flags, PAGE_BUDDY_ADOPT_MASK, __ATOMIC_RELAXED);
+    __atomic_store_n(&page->order, order, __ATOMIC_RELAXED);
 }
 
 extern page_t* g_page_arr;

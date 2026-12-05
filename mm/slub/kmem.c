@@ -173,15 +173,15 @@ static page_t *slab_create(kmem_cache_t *cache) {
     page->slub.state.cache_id = (uint16_t)(cache - cache_pool);
     page->slub.next = page->slub.prev = NULL;
     for(uint64_t i = 0; i < cache->objs_per_slab; i++) {
-	void *obj = virt + (i * cache->obj_stride);
-	*(uint64_t *)(obj + cache->canary_offset) = SLUB_CANARY_FREE;
-	if(i + 1 == cache->objs_per_slab) {
-	    *(void **)(obj + cache->freeptr_offset) = SLUB_FREELIST_END;
-	} else
-	    *(void **)(obj + cache->freeptr_offset) = virt + (i + 1) * cache->obj_stride;
-	if(cache->flags & SLAB_POISON) {
-	    memset(obj, SLUB_POISON_BYTE, cache->obj_size);
-	}
+        void *obj = virt + (i * cache->obj_stride);
+        *(uint64_t *)(obj + cache->canary_offset) = SLUB_CANARY_FREE;
+        if(i + 1 == cache->objs_per_slab) {
+            *(void **)(obj + cache->freeptr_offset) = SLUB_FREELIST_END;
+        } else
+            *(void **)(obj + cache->freeptr_offset) = virt + (i + 1) * cache->obj_stride;
+        if(cache->flags & SLAB_POISON) {
+            memset(obj, SLUB_POISON_BYTE, cache->obj_size);
+        }
     }
     SetPageSlab(page);
     return page;
@@ -255,11 +255,11 @@ static void slub_release_obj(kmem_cache_t *cache, void *obj) {
 
 static void slab_destroy(kmem_cache_t *cache, page_t *page) {
     if(page->slub.state.inuse != 0)
-	panic("slub: called destroy on used slab");
+	    panic("slub: called destroy on used slab");
     void *page_virt = PFN2V(page_to_pfn(page));
     for(uint32_t i = 0; i < cache->objs_per_slab; i++) {
-	void *obj = page_virt + (i * cache->obj_stride);
-	slub_check_free_obj(cache, obj);
+        void *obj = page_virt + (i * cache->obj_stride);
+        slub_check_free_obj(cache, obj);
     }
     ClearPageSlab(page);
     page->slub.state.raw = 0;
@@ -273,20 +273,20 @@ bool kmem_cache_destroy(kmem_cache_t *cache) {
     if(cache->full != NULL || cache->partial != NULL)
 	goto fail;
     for(uint16_t i = 0; i < MAX_SUPPORTED_CPUS; i++) {
-	if(cache->cpu_slab[i] != NULL && cache->cpu_slab[i]->slub.state.inuse != 0)
-	    goto fail;
+        if(cache->cpu_slab[i] != NULL && cache->cpu_slab[i]->slub.state.inuse != 0)
+            goto fail;
     }
 
     for(uint16_t i = 0; i < MAX_SUPPORTED_CPUS; i++) {
-	if(cache->cpu_slab[i] != NULL) {
-	    slab_destroy(cache, cache->cpu_slab[i]);
-	    cache->cpu_slab[i] = NULL;
-	}
+        if(cache->cpu_slab[i] != NULL) {
+            slab_destroy(cache, cache->cpu_slab[i]);
+            cache->cpu_slab[i] = NULL;
+        }
     }
 
     while(cache->free != NULL) {
-	page_t *page = slub_list_pop(&cache->free);
-	slab_destroy(cache, page);
+        page_t *page = slub_list_pop(&cache->free);
+        slab_destroy(cache, page);
     }
     cache->free_count = 0;
 

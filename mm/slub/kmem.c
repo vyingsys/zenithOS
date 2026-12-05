@@ -23,6 +23,16 @@ _Static_assert(CACHE_POOL_MAX_AMOUNT >= 16, "CACHE_POOL_MAX_AMOUNT less than 16"
 #define SLUB_POISON_BYTE 0x6B
 #define SLUB_BUDDY_ORDER 0x0
 
+static inline slub_state_t slub_state_load(page_t *page) {
+    slub_state_t s;
+    s.raw = __atomic_load_n(&page->slub.state.raw, __ATOMIC_ACQUIRE);
+    return s;
+}
+
+static inline void slub_state_store(page_t *page, slub_state_t s) {
+    __atomic_store_n(&page->slub.state.raw, s.raw, __ATOMIC_RELEASE);
+}
+
 static kmem_cache_t *cache_pool = NULL;
 static spinlock_t cache_pool_lock;
 static uint32_t cache_map[CACHE_MAP_WORDS];
@@ -48,7 +58,7 @@ static int16_t first_free_cache(void) {
 static void slub_page_push(page_t *page, void *page_virt, void *ptr, uint16_t freeptr_offset,
 			   bool *out_was_full, bool *out_became_empty, bool *out_was_frozen) {
     slub_state_t old, new;
-    old.raw = __atomic_load_n(&page->slub.state.raw, __ATOMIC_ACQUIRE);
+    old = slub_state_load(page);
     do {
 	new = old;
 	void *old_head = (old.freelist == SLUB_OFFSET_END)
@@ -67,7 +77,7 @@ static void slub_page_push(page_t *page, void *page_virt, void *ptr, uint16_t fr
 
 static void slub_freeze(page_t *page) {
     slub_state_t old, new;
-    old.raw = __atomic_load_n(&page->slub.state.raw, __ATOMIC_ACQUIRE);
+    old = slub_state_load(page);
     do {
 	new = old;
 	new.frozen = 1;
@@ -78,7 +88,7 @@ static void slub_freeze(page_t *page) {
 
 static void *slub_page_pop(kmem_cache_t *cache, page_t *page, void *page_virt) {
     slub_state_t old, new;
-    old.raw = __atomic_load_n(&page->slub.state.raw, __ATOMIC_ACQUIRE);
+    old = slub_state_load(page);
     void *obj = NULL;
     do {
 	new = old;
@@ -104,7 +114,7 @@ static void *slub_page_pop(kmem_cache_t *cache, page_t *page, void *page_virt) {
 
 static bool slub_try_unfreeze_full(page_t *page) {
     slub_state_t old, new;
-    old.raw = __atomic_load_n(&page->slub.state.raw, __ATOMIC_ACQUIRE);
+    old = slub_state_load(page);
     do {
 	new = old;
 	if(old.freelist != SLUB_OFFSET_END)
@@ -169,8 +179,6 @@ static page_t *slab_create(kmem_cache_t *cache) {
     if(virt == NULL)
 	return NULL;
     page_t *page = pfn_to_page(V2PFN(virt));
-    page->slub.state.raw = 0;
-    page->slub.state.cache_id = (uint16_t)(cache - cache_pool);
     page->slub.next = page->slub.prev = NULL;
     for(uint64_t i = 0; i < cache->objs_per_slab; i++) {
         void *obj = virt + (i * cache->obj_stride);
@@ -183,6 +191,10 @@ static page_t *slab_create(kmem_cache_t *cache) {
             memset(obj, SLUB_POISON_BYTE, cache->obj_size);
         }
     }
+    slub_state_t st;
+    st.raw = 0;
+    st.cache_id = (uint16_t)(cache - cache_pool);
+    slub_state_store(page, st);
     SetPageSlab(page);
     return page;
 }
@@ -254,15 +266,17 @@ static void slub_release_obj(kmem_cache_t *cache, void *obj) {
 }
 
 static void slab_destroy(kmem_cache_t *cache, page_t *page) {
-    if(page->slub.state.inuse != 0)
-	    panic("slub: called destroy on used slab");
+    if(slub_state_load(page).inuse != 0)
+        panic("slub: called destroy on used slab");
     void *page_virt = PFN2V(page_to_pfn(page));
     for(uint32_t i = 0; i < cache->objs_per_slab; i++) {
         void *obj = page_virt + (i * cache->obj_stride);
         slub_check_free_obj(cache, obj);
     }
     ClearPageSlab(page);
-    page->slub.state.raw = 0;
+    slub_state_t zero;
+    zero.raw = 0;
+    slub_state_store(page, zero);
     buddy_free(page_virt, SLUB_BUDDY_ORDER);
 }
 
@@ -273,7 +287,7 @@ bool kmem_cache_destroy(kmem_cache_t *cache) {
     if(cache->full != NULL || cache->partial != NULL)
 	goto fail;
     for(uint16_t i = 0; i < MAX_SUPPORTED_CPUS; i++) {
-        if(cache->cpu_slab[i] != NULL && cache->cpu_slab[i]->slub.state.inuse != 0)
+        if(cache->cpu_slab[i] != NULL && slub_state_load(cache->cpu_slab[i]).inuse != 0)
             goto fail;
     }
 
@@ -381,7 +395,7 @@ static page_t *slub_ptr_to_page(void *ptr) {
 void kmem_cache_free(kmem_cache_t *cache, void *ptr) {
     if(cache == NULL || ptr == NULL) return;
     page_t *page = slub_ptr_to_page(ptr);
-    if(&cache_pool[page->slub.state.cache_id] != cache) panic("slub: free on mismatched caches");
+    if(&cache_pool[slub_state_load(page).cache_id] != cache) panic("slub: free on mismatched caches");
     uintptr_t page_base = (uintptr_t)PFN2V(page_to_pfn(page));
     uintptr_t off = (uintptr_t)ptr - page_base;
     if(off % cache->obj_stride != 0 || off >= (uint64_t)cache->objs_per_slab * cache->obj_stride) {
@@ -461,5 +475,5 @@ void *kmalloc(size_t size) {
 void kfree(void *ptr) {
     if(ptr == NULL) return;
     page_t *page = slub_ptr_to_page(ptr);
-    kmem_cache_free(&cache_pool[page->slub.state.cache_id], ptr);
+    kmem_cache_free(&cache_pool[slub_state_load(page).cache_id], ptr);
 }

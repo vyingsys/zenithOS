@@ -11,7 +11,7 @@ void __attribute__((noreturn)) panic(const char* msg) {
     __asm__ volatile("cli");
     bool old = __atomic_exchange_n(&in_panic, true, __ATOMIC_ACQ_REL);
     if(old) {
-        while(1) __asm__ volatile("hlt");
+        while(1) __asm__ volatile("cli; hlt");
     }
     printf("\n@f[PANIC]: KERNEL PANIC");
     printf("\n@f Error: %s", msg);

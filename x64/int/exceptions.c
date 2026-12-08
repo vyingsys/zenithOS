@@ -72,7 +72,7 @@ static const exception_entry_t exceptions[32] = {
     [31] = {"RESERVED"},
 };
 
-static bool dumping = false;
+static int16_t cpu_id = -1;
 
 void exception_handler(interrupt_frame* frame);
 void exception_handler(interrupt_frame* frame) {
@@ -85,11 +85,16 @@ void exception_handler(interrupt_frame* frame) {
             return;
         }
     }
-    bool old = __atomic_exchange_n(&dumping, true, __ATOMIC_ACQ_REL);
-    if(old == true) {
-        panic("exception: nested exception");
+    int16_t id = (int16_t)get_percpu()->cpu_id;
+    int16_t expected = -1;
+    if(!__atomic_compare_exchange_n(&cpu_id, &expected, id, false, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)) {
+        if(expected == id) {
+            panic("nested exception");
+        } else {
+            while(1) __asm__ volatile("cli; hlt");
+        }
     }
-    printf("\n@f[EXCEPTION]: CAUGHT %s ON CORE %u", entry->name, get_percpu()->cpu_id);
+    printf("\n@f[EXCEPTION]: CAUGHT %s ON CORE %u", entry->name, (uint16_t)id);
     dump_frame(frame);
     if(entry->decode != NULL) {
         entry->decode(frame);

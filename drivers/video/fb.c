@@ -4,21 +4,21 @@
 #include <zos/bootInfo.h>
 #include <zos/string.h>
 #include <zos/numfmt.h>
+#include <zos/spinlock.h>
 #include "raw.h"
 #include "font.h"
+
+static spinlock_t fb_lock;
 
 uint8_t fb_initialised = 0;
 void fb_init(BootInfo* info) {
     if(fb_initialised) return;
     raw_init(info->FramebufferAddress, info->FramebufferWidth, info->FramebufferHeight, info->FramebufferPitch, info->FramebufferBpp);
+    spin_init(&fb_lock);
     fb_initialised = 1;
 }
 
-void putc(char c) {
-    font_putc(c);
-}
-
-void print(const char* str) {
+static void print(const char* str) {
     size_t len = strlen(str);
     for(size_t i = 0; i < len; i++)
         font_putc(str[i]);
@@ -27,6 +27,7 @@ void print(const char* str) {
 void printf(const char* str, ...) {
     va_list args;
     va_start(args, str);
+    uint64_t rflags = spin_irqsave(&fb_lock);
     for(const char* ptr = str; *ptr != '\0'; ptr++) {
         if(*ptr != '@' && *ptr != '%') {
             font_putc(*ptr);
@@ -100,7 +101,9 @@ void printf(const char* str, ...) {
                     break;
                 }
                 case 's': {
-                    print(va_arg(args, const char*));
+                    const char* str_va = va_arg(args, const char*);
+                    if(str_va == NULL) str_va = "(null)";
+                    print(str_va);
                     break;
                 }
                 case 'c': {
@@ -120,8 +123,11 @@ void printf(const char* str, ...) {
         }
     }
     font_set_color(0xC8C8C8);
+    spin_irqrestore(&fb_lock, rflags);
 }
 
 void clear_screen(void) {
+    uint64_t rflags = spin_irqsave(&fb_lock);
     font_clear_screen(0x000000);
+    spin_irqrestore(&fb_lock, rflags);
 }

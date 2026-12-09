@@ -1,4 +1,4 @@
-; SPDX-License-Identifier: GPL-2.0-only
+; SPDX-License-Identifier: CC0-1.0
 global lgdt
 lgdt:
     lgdt [rdi]

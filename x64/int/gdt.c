@@ -22,7 +22,7 @@ static void gdt_add_entry(gdt_table_t* gdt_table, int index, uint32_t base, uint
     gdt_table->entries[index].base_lo   = base & 0xFFFF;
     gdt_table->entries[index].base_mid  = (base >> 16ULL) & 0xFF;
     gdt_table->entries[index].base_hi   = (base >> 24ULL) & 0xFF;
-    gdt_table->entries[index].access    = access;
+    gdt_table->entries[index].access    = access | 1;
     gdt_table->entries[index].flags     = flags & 0xF;
 }
 

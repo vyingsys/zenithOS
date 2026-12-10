@@ -15,6 +15,7 @@
 #include <zos/x64/percpu.h>
 #include <zos/panic.h>
 #include <zos/compile/initcall.h>
+#include <zos/x64/cpuid.h>
 
 #define CPUID1_EDX_APIC (1U << 9)
 #define CPUID1_ECX_X2APIC (1U << 21)
@@ -144,11 +145,9 @@ void lapic_timer_start(uint32_t hz) {
 }
 
 static bool lapic_init(void) {
-    uint32_t eax, ebx, ecx, edx;
-    __get_cpuid(1, &eax, &ebx, &ecx, &edx);
-
-    if(!(edx & CPUID1_EDX_APIC)) return false;
-    bool x2apic_cap = ecx & CPUID1_ECX_X2APIC;
+    const cpu_features_t* features = cpu_features();
+    if(!features->xapic) return false;
+    bool x2apic_cap = features->x2apic;
     uint64_t apic_base = rdmsr(MSR_IA32_APIC_BASE);
     if(x2apic_cap || (apic_base & APIC_BASE_X2APIC)) {
         lapic_mode = LAPIC_X2APIC;

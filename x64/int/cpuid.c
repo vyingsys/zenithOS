@@ -37,6 +37,7 @@ static void cpu_features_init(void) {
         if(out.ecx & (1ULL << 17)) features.pcid = true;
         if(out.ecx & (1ULL << 21)) features.x2apic = true;
         if(out.ecx & (1ULL << 26)) features.xsave = true;
+        if(out.edx & (1ULL << 9)) features.xapic = true;
         if(out.edx & (1ULL << 13)) features.pge = true;
         if(out.edx & (1ULL << 16)) features.pat = true;
     }

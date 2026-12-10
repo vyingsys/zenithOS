@@ -2,7 +2,6 @@
 #include <stdint.h>
 #include <stddef.h>
 #include <stdbool.h>
-#include <cpuid.h>
 #include <x64/sys/msr.h>
 #include <zos/fb.h>
 #include <zos/acpi.h>
@@ -131,14 +130,17 @@ static void lapic_timer_handler(struct interrupt_frame* frame) {
     __atomic_fetch_add(&get_percpu()->ticks, 1, __ATOMIC_RELAXED);
 }
 
-void lapic_timer_start(uint32_t hz) {
+void lapic_timer_register(void) {
+    int ret = irq_install_handler(LAPIC_TIMER_VECTOR, lapic_timer_handler);
+    if(ret != 0) {
+        panic("lapic: could not install timer handler");
+    }
+}
+
+void lapic_timer_local_start(uint32_t hz) {
     if(hz == 0) panic("lapic: called timer with hz 0");
     uint64_t count = (uint64_t)lapic_ticks_per_ms * 1000 / hz;
     if(count == 0) panic("lapic: timer is not calibrated");
-    int ret = irq_install_handler(LAPIC_TIMER_VECTOR, lapic_timer_handler);
-    if(ret != 0 && ret != -EEXIST) {
-        panic("lapic: could not install timer handler");
-    }
     lapic_write(LAPIC_TIMER_DIVIDE, LAPIC_TIMER_DIV_16);
     lapic_write(LAPIC_LVT_TIMER, LAPIC_TIMER_VECTOR | LAPIC_TIMER_PERIODIC);
     lapic_write(LAPIC_TIMER_INITIAL, count);
@@ -197,7 +199,8 @@ postcore_initcall(lapic_start);
 static int lapic_timer_setup(void) {
     if(!hpet_available()) return -EIO;
     lapic_timer_calibrate();
-    lapic_timer_start(1000);
+    lapic_timer_register();
+    lapic_timer_local_start(1000);
     return 0;
 }
 arch_initcall(lapic_timer_setup);

@@ -16,8 +16,8 @@ typedef enum {
 } cpu_vendor_t;
 
 typedef struct {
-    bool fsgsbase, smep, smap, pcid, x2apic, nx, xsave, pge;
-    bool rdtscp, rdpid, pat;
+    bool fsgsbase, smep, smap, pcid, xapic, x2apic, nx, xsave;
+    bool rdtscp, rdpid, pat, pge;
     cpu_vendor_t vendor;
 } cpu_features_t;
 

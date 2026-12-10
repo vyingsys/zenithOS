@@ -10,5 +10,6 @@
 
 _Static_assert(((SYSRET_BASE | 3ULL) + 8)  == (USER_DS | 3ULL), "sysretq SS");
 _Static_assert(((SYSRET_BASE | 3ULL) + 16) == (USER_CS | 3ULL), "sysretq CS");
+_Static_assert(KERNEL_DS == KERNEL_CS + 8, "syscall SS");
 
 #endif

@@ -4,6 +4,7 @@
 #include <zos/fb.h>
 #include <zos/int.h>
 #include <x64/sys/msr.h>
+#include <zos/x64/cpuid.h>
 #include "gdt.h"
 #include "pic.h"
 #include "idt.h"
@@ -11,6 +12,7 @@
 static void cpu_setup(percpu_t* cpu) {
     gdt_init_table(cpu->cpu_id);
     gdt_load(cpu);
+    cpuid_setup();
     msr_init(cpu);
     idt_load();
     __atomic_fetch_or(&cpu->flags, CPU_INITIALISED, __ATOMIC_RELEASE);

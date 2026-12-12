@@ -4,12 +4,14 @@
 
 #include <stdint.h>
 
-#define IRQ_FIRST_FREE 0x30
-#define IRQ_SPURIOUS 0xFF
-
 struct interrupt_frame;
-typedef void (*irq_handler_t)(struct interrupt_frame*);
-int irq_install_handler(uint8_t vector, irq_handler_t handler);
-void irq_handler(struct interrupt_frame* frame);
+typedef struct irq_desc {
+    void (*fn)(struct interrupt_frame* f, void* ctx);
+    void* ctx;
+    const char* name;
+} irq_desc_t;
+
+int irq_register(uint8_t vec, const irq_desc_t* d);
+int irq_alloc(const irq_desc_t* d, uint8_t* out_vec);
 
 #endif

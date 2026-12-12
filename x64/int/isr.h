@@ -39,4 +39,7 @@ extern void isr31(void);  // Reserved
 
 extern void* irq_stub_table[224];
 
+struct interrupt_frame;
+void irq_handler(struct interrupt_frame* frame);
+
 #endif

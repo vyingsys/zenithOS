@@ -15,9 +15,8 @@
 #include <zos/panic.h>
 #include <zos/compile/initcall.h>
 #include <zos/x64/cpuid.h>
+#include <zos/x64/vectors.h>
 
-#define CPUID1_EDX_APIC (1U << 9)
-#define CPUID1_ECX_X2APIC (1U << 21)
 #define APIC_BASE_X2APIC (1ULL << 10)
 #define APIC_BASE_ADDR_MASK 0x000FFFFFFFFFF000ULL
 
@@ -49,7 +48,6 @@
 #define LAPIC_TIMER_DIVIDE    0x3E0
 #define LAPIC_TIMER_DIV_16    0x3
 
-#define LAPIC_TIMER_VECTOR     0x30
 #define LAPIC_TIMER_PERIODIC   (1U << 17)
 
 typedef enum { LAPIC_XAPIC, LAPIC_X2APIC } lapic_mode_t;
@@ -125,13 +123,18 @@ static void lapic_timer_calibrate(void) {
     printf("\n@s[LAPIC]: Calibrated using 10000 microseconds -> %u ticks per ms", lapic_ticks_per_ms);
 }
 
-static void lapic_timer_handler(struct interrupt_frame* frame) {
-    (void)frame;
+static void lapic_timer_handler(struct interrupt_frame* frame, void* ctx) {
+    (void)frame; (void)ctx;
     __atomic_fetch_add(&get_percpu()->ticks, 1, __ATOMIC_RELAXED);
 }
+static const irq_desc_t timer_desc = {
+    .fn = lapic_timer_handler,
+    .ctx = NULL,
+    .name = "lapic-timer"
+};
 
-void lapic_timer_register(void) {
-    int ret = irq_install_handler(LAPIC_TIMER_VECTOR, lapic_timer_handler);
+static void lapic_timer_register(void) {
+    int ret = irq_register(VEC_LAPIC_TIMER, &timer_desc);
     if(ret != 0) {
         panic("lapic: could not install timer handler");
     }
@@ -142,7 +145,7 @@ void lapic_timer_local_start(uint32_t hz) {
     uint64_t count = (uint64_t)lapic_ticks_per_ms * 1000 / hz;
     if(count == 0) panic("lapic: timer is not calibrated");
     lapic_write(LAPIC_TIMER_DIVIDE, LAPIC_TIMER_DIV_16);
-    lapic_write(LAPIC_LVT_TIMER, LAPIC_TIMER_VECTOR | LAPIC_TIMER_PERIODIC);
+    lapic_write(LAPIC_LVT_TIMER, VEC_LAPIC_TIMER | LAPIC_TIMER_PERIODIC);
     lapic_write(LAPIC_TIMER_INITIAL, count);
 }
 
@@ -185,7 +188,7 @@ void lapic_local_init(void) {
         lapic_write(LAPIC_LVT_THERMAL, lapic_read(LAPIC_LVT_THERMAL) | LAPIC_LVT_MASKED);
     }
     lapic_write(LAPIC_LVT_ERROR, lapic_read(LAPIC_LVT_ERROR) | LAPIC_LVT_MASKED);
-    lapic_write(LAPIC_SVR, lapic_read(LAPIC_SVR) | LAPIC_SVR_ENABLE | 0xFF);
+    lapic_write(LAPIC_SVR, (lapic_read(LAPIC_SVR) & ~0xFFU) | LAPIC_SVR_ENABLE | VEC_SPURIOUS);
     lapic_setup_nmi();
 }
 

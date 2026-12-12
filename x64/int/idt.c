@@ -63,8 +63,11 @@ void idt_init(void) {
     for(uint8_t i = 0; i < 32; i++) {
         idt_add_entry(i, (void*)isr[i], IDT_KRNL_BYTE, 0, (i == 3) ? attr_user : attr);
     }
-    idt_add_entry(8, (void*)isr[8], IDT_KRNL_BYTE, 1, attr);
+    
+    idt_add_entry(18, (void*)isr[18], IDT_KRNL_BYTE, 4, attr);
+    idt_add_entry(1, (void*)isr[1], IDT_KRNL_BYTE, 3, attr);
     idt_add_entry(2, (void*)isr[2], IDT_KRNL_BYTE, 2, attr);
+    idt_add_entry(8, (void*)isr[8], IDT_KRNL_BYTE, 1, attr);
 
     for(int vector = 32; vector < 256; vector++) {
         idt_add_entry(vector, irq_stub_table[vector - 32], IDT_KRNL_BYTE, 0, attr);

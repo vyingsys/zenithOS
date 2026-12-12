@@ -19,7 +19,7 @@ typedef struct percpu_t {
     uint64_t kernel_rsp;
     uint64_t user_rsp_stack;
     uint16_t cpu_id;
-    uint64_t apic_id;
+    uint32_t apic_id;
 
     struct tss* tss;
     struct sched_percpu* sched;

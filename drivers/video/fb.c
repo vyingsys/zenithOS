@@ -24,6 +24,10 @@ static void print(const char* str) {
         font_putc(str[i]);
 }
 
+void fb_break_lock(void) {
+    spin_init(&fb_lock);
+}
+
 void printf(const char* str, ...) {
     va_list args;
     va_start(args, str);

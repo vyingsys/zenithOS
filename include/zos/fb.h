@@ -8,6 +8,7 @@
 void fb_init(BootInfo* info);
 void update_fb(uint64_t addr);
 void printf(const char* str, ...);
+void fb_break_lock(void);
 void clear_screen(void);
 
 #endif

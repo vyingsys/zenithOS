@@ -2,6 +2,8 @@
 #ifndef PANIC_H
 #define PANIC_H
 
+void panic_begin(void);
+void __attribute__((noreturn)) panic_end(const char* msg);
 void __attribute__((noreturn)) panic(const char* msg);
 
 #endif

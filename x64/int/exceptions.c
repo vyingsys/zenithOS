@@ -72,9 +72,6 @@ static const exception_entry_t exceptions[32] = {
     [31] = {"RESERVED"},
 };
 
-static int16_t cpu_id = -1;
-
-void exception_handler(interrupt_frame* frame);
 void exception_handler(interrupt_frame* frame) {
     if(frame->int_no >= 32) {
         panic("exception: received exception on vector >= 32");
@@ -85,19 +82,12 @@ void exception_handler(interrupt_frame* frame) {
             return;
         }
     }
-    int16_t id = (int16_t)get_percpu()->cpu_id;
-    int16_t expected = -1;
-    if(!__atomic_compare_exchange_n(&cpu_id, &expected, id, false, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)) {
-        if(expected == id) {
-            panic("nested exception");
-        } else {
-            while(1) __asm__ volatile("cli; hlt");
-        }
-    }
-    printf("\n@f[EXCEPTION]: CAUGHT %s ON CORE %u", entry->name, (uint16_t)id);
+    uint16_t id = get_percpu()->cpu_id;
+    panic_begin();
+    printf("\n@f[EXCEPTION]: CAUGHT %s ON CORE %u", entry->name, id);
     dump_frame(frame);
     if(entry->decode != NULL) {
         entry->decode(frame);
     }
-    panic(entry->name);
+    panic_end(entry->name);
 }

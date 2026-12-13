@@ -8,6 +8,7 @@
 void lapic_local_init(void);
 uint32_t lapic_get_id(void);
 void lapic_eoi(void);
+void sleep_ms(uint32_t ms);
 
 typedef enum {
     IPI_MODE_FIXED,

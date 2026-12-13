@@ -281,3 +281,11 @@ static int lapic_timer_setup(void) {
     return 0;
 }
 arch_initcall(lapic_timer_setup);
+
+void sleep_ms(uint32_t ms) {
+    percpu_t* cpu = get_percpu();
+    uint64_t target = cpu->ticks + ms;
+    while(cpu->ticks < target) {
+        __asm__ volatile("sti; hlt");
+    }
+}

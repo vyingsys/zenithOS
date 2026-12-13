@@ -28,7 +28,7 @@ not meant for general use.
 | Timers | HPET delays, calibrated periodic local APIC timer, RTC |
 | Console | framebuffer text output with two selectable fonts |
 
-Not yet implemented: interrupt routing through the I/O APIC, starting the
+Not yet implemented: starting the
 secondary processors, scheduler, user space, PCIe, storage and filesystems.
 
 ## Requirements
@@ -45,10 +45,19 @@ sudo pacman -Syu --needed base-devel nasm gnu-efi libisoburn
 
 ### Target machine
 
-- x86-64 processor with a local APIC and `RDTSCP` or `RDPID` support
+- x86-64 processor with a local APIC and following flag support:
+    - `RDTSCP`
+    - `RDPID`
+    - `NX`
+    - `CX8`
+    - `PAT`
+    - `CLFLUSH`
+    - `CPUID`
 - UEFI firmware, with Secure Boot disabled
 - ACPI 2.0 or later
 - HPET, used to calibrate the local APIC timer
+
+Generally, any desktop compter which components were made after 2022.
 
 ## Building
 
@@ -97,8 +106,8 @@ USB drive.
 
 ## Testing
 
-The kernel is developed and tested on real hardware, currently a single AMD
-machine with 12 logical processors. Other systems may not work.
+The kernel is developed and tested on real hardware, currently on two different AMD
+machines with 12 logical processors each. Other systems may not work.
 
 `mm/slub/slub_test.c` contains stress tests and negative tests for the SLUB
 allocator. They have been run on one processor only.
@@ -117,7 +126,7 @@ allocator. They have been run on one processor only.
 
 ## Roadmap
 
-Next: I/O APIC interrupt routing.
+Next: SMP.
 
 After that, in no fixed order:
 

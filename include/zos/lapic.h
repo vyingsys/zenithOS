@@ -6,6 +6,7 @@
 #include <stdbool.h>
 
 void lapic_local_init(void);
+void lapic_timer_local_start(uint32_t hz);
 uint32_t lapic_get_id(void);
 void lapic_eoi(void);
 void sleep_ms(uint32_t ms);

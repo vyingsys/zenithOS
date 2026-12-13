@@ -16,6 +16,7 @@
 #include <zos/compile/initcall.h>
 #include <zos/x64/cpuid.h>
 #include <zos/x64/vectors.h>
+#include <zos/spinlock.h>
 
 #define APIC_BASE_X2APIC (1ULL << 10)
 #define APIC_BASE_ADDR_MASK 0x000FFFFFFFFFF000ULL
@@ -49,6 +50,10 @@
 #define LAPIC_TIMER_DIV_16    0x3
 
 #define LAPIC_TIMER_PERIODIC   (1U << 17)
+
+#define LAPIC_ICR_LOW 0x300
+#define LAPIC_ICR_HIGH 0x310
+#define LAPIC_ICR_PENDING (1U << 12)
 
 typedef enum { LAPIC_XAPIC, LAPIC_X2APIC } lapic_mode_t;
 static lapic_mode_t lapic_mode;
@@ -110,6 +115,75 @@ uint32_t lapic_get_id(void) {
 
 void lapic_eoi(void) {
     lapic_write(LAPIC_REG_EOI, 0);
+}
+
+int lapic_send_ipi(ipi_target_t target, uint32_t apic_id, ipi_mode_t mode, uint8_t vector) {
+    if(target == IPI_TARGET_ONE) {
+        if(lapic_mode == LAPIC_XAPIC) {
+            if(apic_id >= 0xFF) return -EINVAL;
+        } else {
+            if(apic_id == 0xFFFFFFFF) return -EINVAL;
+        }
+    }
+    if(mode == IPI_MODE_FIXED) {
+        if(!vec_is_fixed(vector)) return -EINVAL;
+    }
+    uint8_t delivery_mode = 0;
+    switch(mode) {
+        case IPI_MODE_FIXED: {
+            delivery_mode = 0b000;
+            break;
+        }
+        case IPI_MODE_NMI: {
+            delivery_mode = 0b100;
+            break;
+        }
+        case IPI_MODE_INIT: {
+            delivery_mode = 0b101;
+            break;
+        }
+        case IPI_MODE_STARTUP: {
+            delivery_mode = 0b110;
+            break;
+        }
+        default: {
+            return -EINVAL;
+        }
+    }
+    uint8_t shorthand = 0;
+    switch(target) {
+        case IPI_TARGET_ONE: {
+            shorthand = 0b00;
+            break;
+        }
+        case IPI_TARGET_ALL_BUT_SELF: {
+            shorthand = 0b11;
+            break;
+        }
+        default: {
+            return -EINVAL;
+        }
+    }
+    uint32_t cmd = 0;
+    cmd = vector | (delivery_mode << 8) | (1U << 14) | (shorthand << 18);
+    if(lapic_mode == LAPIC_XAPIC) {
+        uint64_t rflags = irqsave();
+        uint32_t it = 0;
+        while(lapic_read(LAPIC_ICR_LOW) & LAPIC_ICR_PENDING) {
+            if(++it >= 0xFFFFF) {
+                irqrestore(rflags);
+                return -ETIMEDOUT;
+            }
+            __asm__ volatile("pause");
+        }
+        lapic_write(LAPIC_ICR_HIGH, (target == IPI_TARGET_ALL_BUT_SELF) ? 0 : (apic_id << 24));
+        lapic_write(LAPIC_ICR_LOW, cmd);
+        irqrestore(rflags);
+    } else {
+        __asm__ volatile("lfence; mfence" ::: "memory");
+        wrmsr(X2APIC_MSR_BASE + (LAPIC_ICR_LOW >> 4), ((uint64_t)apic_id << 32) | cmd);
+    }
+    return 0;
 }
 
 static void lapic_timer_calibrate(void) {

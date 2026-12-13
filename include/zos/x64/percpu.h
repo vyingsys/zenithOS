@@ -29,8 +29,6 @@ typedef struct percpu_t {
     uint8_t online;
     uint64_t ticks;
     uint16_t flags;
-
-    struct kmem_cache* cache[9];
 } __attribute__((aligned(64))) percpu_t;
 
 _Static_assert(offsetof(percpu_t, self) == 0, "gs:0 (get_percpu)");

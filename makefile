@@ -52,7 +52,7 @@ ISO_FILE = boot.iso
 
 # BUILD VARIABLES
 CONF ?= build.conf
-OPTIONS := FONT HFMT MAX_CPUS
+OPTIONS := FONT HFMT MAX_CPUS FPA_SELFTEST
 
 conf_get  = $(shell sed -n 's/^[[:space:]]*$(1)[[:space:]]*=[[:space:]]*\([^#[:space:]]*\).*/\1/p' $(CONF) 2>/dev/null | tail -n 1)
 conf_load = $(if $(2),$(eval $(1) := $(2)))
@@ -81,7 +81,14 @@ $(intcmp $(MAX_CPUS),1,$(error MAX_CPUS must be in range 1..24))
 $(intcmp $(MAX_CPUS),24,,,$(error MAX_CPUS must be in range 1..24))
 KERNEL_CFLAGS += -DMAX_SUPPORTED_CPUS=$(MAX_CPUS)
 
-CONFIG = $(FONT) $(HFMT) $(MAX_CPUS)
+FPA_SELFTEST ?= false
+ifeq ($(FPA_SELFTEST),true)
+    KERNEL_CFLAGS += -DFPA_SELFTEST
+else ifneq ($(FPA_SELFTEST),false)
+    $(error FPA_SELFTEST not valid: $(FPA_SELFTEST). Use true or false)
+endif
+
+CONFIG = $(FONT) $(HFMT) $(MAX_CPUS) $(FPA_SELFTEST)
 
 # =-= Compilation Rules =-=
 all: $(EFI_TARGET) $(KERNEL_TARGET)

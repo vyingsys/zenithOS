@@ -77,6 +77,122 @@ static void build_kernel_map(BootInfo* info) {
     if(pt_map(get_fpa_root(), kvma, info->KernelPhysBase, kernel_size, &attr) < 0) panic("fpa: fail on map");
 }
 
+#ifdef FPA_SELFTEST
+static void fpa_selftest(void) {
+    page_attribute_t attr = {};
+    attr.read = true;
+    attr.write = true;
+    attr.cache = CACHE_WB;
+    uint64_t out = 0;
+    int ret = 0;
+    printf("\n@s[FPA]: [1]");
+    {
+        void* v = buddy_alloc(0, ZONE_NORMAL);
+        if(v == NULL) panic("fpa: selftest failed on alloc");
+        uint64_t p = V2P_ADDR(v);
+        ret = pt_map(get_fpa_root(), p, p, PAGE_SIZE, &attr);
+        if(ret != 0) panic("fpa: selftest failed on map");
+        if(!pt_translate(get_fpa_root(), p, &out) || out != p) panic("fpa: selftest failed on translate");
+        ret = pt_unmap(get_fpa_root(), p, PAGE_SIZE);
+        if(ret != 0) panic("fpa: selftest failed on unmap");
+        if(pt_translate(get_fpa_root(), p, &out)) panic("fpa: selftest: page still mapped after unmap");
+        buddy_free(v, 0);
+    }
+    printf("@s [2]");
+    {
+        uint64_t pages = buddy_available_pages();
+        void* v = buddy_alloc(9, ZONE_NORMAL);
+        if(v == NULL) panic("fpa: selftest failed on alloc");
+        uint64_t p = V2P_ADDR(v);
+        if(p & (PAGE_SIZE_2MB - 1)) panic("fpa: selftest: order 9 block not 2MiB aligned");
+        ret = pt_map(get_fpa_root(), p, p, PAGE_SIZE_2MB, &attr);
+        if(ret != 0) panic("fpa: selftest failed on map");
+        if(!pt_translate(get_fpa_root(), p, &out) || out != p) panic("fpa: selftest failed on translate at start of page");
+        if(!pt_translate(get_fpa_root(), p + 0x5000, &out) || out != (p + 0x5000)) panic("fpa: selftest failed on translate at offset 0x5000");
+        ret = pt_unmap(get_fpa_root(), p + 0x5000, PAGE_SIZE);
+        if(ret != 0) panic("fpa: selftest failed on split unmap");
+        if(pt_translate(get_fpa_root(), p + 0x5000, &out)) panic("fpa: selftest: page 0x5000 still mapped after split unmap");
+        if(!pt_translate(get_fpa_root(), p + 0x1000, &out) || out != (p + 0x1000)) panic("fpa: selftest failed on translate at offset 0x1000 after unmap");
+        if(!pt_translate(get_fpa_root(), p + 0x6000, &out) || out != (p + 0x6000)) panic("fpa: selftest failed on translate at offset 0x6000 after unmap");
+        ret = pt_unmap(get_fpa_root(), p, PAGE_SIZE_2MB);
+        if(ret != 0) panic("fpa: selftest failed on full unmap");
+        if(pt_translate(get_fpa_root(), p, &out)) panic("fpa: selftest: 2MiB range still mapped after full unmap");
+        buddy_free(v, 9);
+        if(buddy_available_pages() != pages) {
+            printf("\n@f[FPA]: LEAKED MEMORY! %x vs %x", buddy_available_pages(), pages);
+            panic("fpa: selftest leaked memory");
+        }
+    }
+    printf("@s [3]");
+    {
+        uint64_t pages = buddy_available_pages();
+        uint64_t V = (5ULL << 30);
+        bool retb = false;
+        page_table_t* pdpt = table_from_entry(get_fpa_root()->pml4->entries[0], PT_LEVEL_PML4);
+        if(PTE_IS_PRESENT(pdpt->entries[5])) panic("fpa: selftest: 5GiB PD already present");
+        void* a = buddy_alloc(0, ZONE_NORMAL);
+        void* b = buddy_alloc(2, ZONE_NORMAL);
+        ret = pt_map(get_fpa_root(), V + 0x3000, V2P_ADDR(a), PAGE_SIZE, &attr);
+        if(ret != 0) panic("fpa: selftest failed on map of a");
+        ret = pt_map(get_fpa_root(), V, V2P_ADDR(b), 4 * PAGE_SIZE, &attr);
+        if(ret != -EEXIST) {
+            printf("\n@f[FPA]: Overlap map failed with ret different from %d -> %d", (int64_t)(-EEXIST), (int64_t)ret);
+            panic("fpa: selftest failed on map of b");
+        }
+        retb = pt_translate(get_fpa_root(), V, &out);
+        if(retb != false) panic("fpa: selftest failed on translate of V");
+        retb = pt_translate(get_fpa_root(), V + 0x1000, &out);
+        if(retb != false) panic("fpa: selftest failed on translate of V + 0x1000");
+        retb = pt_translate(get_fpa_root(), V + 0x2000, &out);
+        if(retb != false) panic("fpa: selftest failed on translate of V + 0x2000");
+        retb = pt_translate(get_fpa_root(), V + 0x3000, &out);
+        if(retb == false) panic("fpa: selftest failed on translate due to rollback");
+        if(out != V2P_ADDR(a)) panic("fpa: selftest failed on translate of a");
+        ret = pt_unmap(get_fpa_root(), V + 0x3000, PAGE_SIZE);
+        if(ret != 0) panic("fpa: selftest failed on unmap");
+        buddy_free(a, 0);
+        buddy_free(b, 2);
+        if(buddy_available_pages() != pages) {
+            printf("\n@f[FPA]: LEAKED MEMORY! %x vs %x", buddy_available_pages(), pages);
+            panic("fpa: selftest leaked memory");
+        }
+        if(PTE_IS_PRESENT(pdpt->entries[5])) panic("fpa: selftest: 5GiB PD not reclaimed");
+    }
+    printf("@s [4]");
+    {
+        uint64_t pages = buddy_available_pages();
+        uint64_t V = (6ULL << 30);
+        bool retb = false;
+        page_table_t* pdpt = table_from_entry(get_fpa_root()->pml4->entries[0], PT_LEVEL_PML4);
+        if(PTE_IS_PRESENT(pdpt->entries[6])) panic("fpa: selftest: 6GiB PD already present");
+        void* a = buddy_alloc(0, ZONE_NORMAL);
+        void* b = buddy_alloc(2, ZONE_NORMAL);
+        if(a == NULL || b == NULL) panic("fpa: selftest failed on alloc");
+        ret = pt_map(get_fpa_root(), V, V2P_ADDR(a), PAGE_SIZE, &attr);
+        if(ret != 0) panic("fpa: selftest failed on map");
+        ret = pt_map(get_fpa_root(), V, V2P_ADDR(b), 4 * PAGE_SIZE, &attr);
+        if(ret != -EEXIST) {
+            printf("\n@f[FPA]: Overlap map failed with ret different from %d -> %d", (int64_t)(-EEXIST), (int64_t)ret);
+            panic("fpa: selftest failed on map of b");
+        }
+        retb = pt_translate(get_fpa_root(), V, &out);
+        if(!retb || out != V2P_ADDR(a)) panic("fpa: selftest: V lost its original mapping");
+        retb = pt_translate(get_fpa_root(), V + 0x1000, &out);
+        if(retb != false) panic("fpa: selftest failed on translate of V + 0x1000");
+        ret = pt_unmap(get_fpa_root(), V, PAGE_SIZE);
+        if(ret != 0) panic("fpa: selftest failed on unmap");
+        if(PTE_IS_PRESENT(pdpt->entries[6])) panic("fpa: selftest: 6GiB PD not reclaimed");
+        buddy_free(a, 0);
+        buddy_free(b, 2);
+        if(buddy_available_pages() != pages) {
+            printf("\n@f[FPA]: LEAKED MEMORY! %x vs %x", buddy_available_pages(), pages);
+            panic("fpa: selftest leaked memory");
+        }
+    }
+    printf("\n@s[FPA]: Selftest passed");
+}
+#endif
+
 bool fpa_takeover(BootInfo* info) {
     spin_init(&get_fpa_root()->lock);
     uint64_t old_pml4;
@@ -134,5 +250,8 @@ bool fpa_takeover(BootInfo* info) {
     buddy_donate((old_pml4 & PTE_ADDR_MASK), (old_pml4 & PTE_ADDR_MASK) + PAGE_SIZE);
     if(vma_init() < 0) return false;
     if(mmio_init() < 0) return false;
+    #ifdef FPA_SELFTEST
+    fpa_selftest();
+    #endif
     return true;
 }

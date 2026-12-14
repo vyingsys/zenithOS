@@ -45,7 +45,7 @@ KERNEL_CFLAGS = -ffreestanding -mno-red-zone -fno-stack-protector -fno-pic \
                 -Wall -Wextra -Iinclude -I. -Ix64 -g -mcmodel=kernel -mno-sse -mno-sse2 \
                 -mno-mmx -mno-sse3 -mno-ssse3 -mno-sse4 -mno-sse4.1 -mno-sse4.2 \
                 -mno-avx -mno-avx2 -mgeneral-regs-only -fno-builtin \
-				-fno-pie -fno-asynchronous-unwind-tables
+				-fno-pie -fno-asynchronous-unwind-tables -fno-strict-aliasing
 KERNEL_LDFLAGS = -nostdlib -T linker.ld -z max-page-size=0x1000 -z norelro
 
 ISO_FILE = boot.iso

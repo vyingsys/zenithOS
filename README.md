@@ -21,6 +21,7 @@ not meant for general use.
 | Boot | UEFI bootloader with ELF kernel loading |
 | Physical memory | memblock, zoned buddy allocator, SLUB allocator with per-CPU slabs |
 | Virtual memory | kernel paging, MMIO mappings with selectable cache types (PAT) |
+| TLB | per-operation batching of invalidations and table frees; local flush only |
 | CPU | GDT, TSS with dedicated stacks for double fault and NMI, IDT |
 | Exceptions | register dump, page fault decoding, kernel panic |
 | ACPI | RSDP and XSDT, MADT and HPET tables |
@@ -28,8 +29,9 @@ not meant for general use.
 | Timers | HPET delays, calibrated periodic local APIC timer, RTC |
 | Console | framebuffer text output with two selectable fonts |
 
-Not yet implemented: starting the
-secondary processors, scheduler, user space, PCIe, storage and filesystems.
+Not yet implemented: starting the secondary processors, remote TLB
+shootdown and other inter-processor interrupts, scheduler, user space,
+PCIe, storage and filesystems.
 
 ## Requirements
 
@@ -57,7 +59,7 @@ sudo pacman -Syu --needed base-devel nasm gnu-efi libisoburn
 - ACPI 2.0 or later
 - HPET, used to calibrate the local APIC timer
 
-Generally, any desktop compter which components were made after 2022.
+Generally, any desktop computer whose components were made after 2022.
 
 ## Building
 
@@ -77,6 +79,7 @@ takes precedence over `build.conf`, which takes precedence over the defaults.
 | `FONT` | `vga`, `8x8` | `vga` | console font: 8x16 VGA or 8x8 |
 | `HFMT` | `A`, `a` | `A` | upper or lower case hexadecimal output |
 | `MAX_CPUS` | 1 to 24 | 16 | maximum number of supported processors |
+| `FPA_SELFTEST` | `true`, `false` | `false` | run a page table selftest during boot |
 
 ```sh
 make FONT=8x8 HFMT=a
@@ -112,6 +115,12 @@ machines with 12 logical processors each. Other systems may not work.
 `mm/slub/slub_test.c` contains stress tests and negative tests for the SLUB
 allocator. They have been run on one processor only.
 
+With `FPA_SELFTEST=true`, `fpa_takeover()` runs a selftest of the page
+table code: 4 KiB and 2 MiB mappings, large page splitting, rollback of a
+failed map, and a check that no frames leak. It does not cover
+`pt_protect`, 1 GiB leaves or the `CR4.PGE` flush path, and it runs on
+one processor only.
+
 ## Source layout
 
 | Path | Contents |
@@ -128,9 +137,13 @@ allocator. They have been run on one processor only.
 
 Next: SMP.
 
+In progress: making the memory management code safe for multiple
+processors (TLB shootdown through IPIs, locks never held while waiting on
+another processor).
+
 After that, in no fixed order:
 
-- preparing the code for multiple processors, then starting them
+- starting the secondary processors
 - PCIe, followed by USB (xHCI), NVMe and a filesystem
 - a scheduler, user space and synchronisation primitives
 

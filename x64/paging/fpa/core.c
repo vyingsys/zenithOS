@@ -9,6 +9,7 @@
 #include <zos/sys/error.h>
 #include "fpa.h"
 #include "core.h"
+#include "../tlb.h"
 #include <stdint.h>
 #include <stddef.h>
 #include <stdbool.h>
@@ -109,7 +110,7 @@ static bool pt_split(uint64_t* entry, pt_level_t level) {
 }
 
 /* Caller must hold lock */
-static void reclaim_one(page_root_t* root, uint64_t a, pt_level_t level) {
+static void reclaim_one(page_root_t* root, uint64_t a, pt_level_t level, tlb_batch_t* b) {
     if(level == PT_LEVEL_PT) return;
     pt_level_t lvl = PT_LEVEL_PT;
     uint64_t* e = walk(root->pml4, a, level, false, &lvl);
@@ -118,28 +119,26 @@ static void reclaim_one(page_root_t* root, uint64_t a, pt_level_t level) {
     page_table_t* child = table_from_entry(*e, level);
     if(!table_is_empty(child)) return;
     pte_set(e, 0);
-    tlb_flush_range(a, 1ULL << (12 + 9 * level));
-    buddy_free(child, 0);
+    tlb_batch_add(b, a, 1ULL << (12 + 9 * level));
+    tlb_batch_free_page(b, child);
 }
 
 /* Caller must hold lock */
-static void __pt_reclaim(page_root_t* root, uint64_t virt, uint64_t size) {
+static void __pt_reclaim(page_root_t* root, uint64_t virt, uint64_t size, tlb_batch_t* b) {
     for(int l = PT_LEVEL_PD; l <= PT_LEVEL_PDPT; l++) {
         pt_level_t level = (pt_level_t)l;
         uint64_t span = (1ULL << (12 + 9 * level));
         uint64_t a = U64_ALIGN(virt, span);
         uint64_t end = U64_ALIGN_UP(virt + size, span);
-        for(; a < end; a += span) reclaim_one(root, a, level);
+        for(; a < end; a += span) reclaim_one(root, a, level, b);
     }
 }
 
 /* Caller must hold lock */
-static int __pt_unmap(page_root_t* root, uint64_t virt, uint64_t size) {
+static int __pt_unmap(page_root_t* root, uint64_t virt, uint64_t size, tlb_batch_t* b) {
     if((virt | size) & (PAGE_SIZE - 1)) return -EINVAL;
     if(size == 0) return -EINVAL;
     if(virt + size < virt) return -EINVAL;
-    uint64_t virt_flush = virt;
-    uint64_t size_flush = size;
     int ret = 0;
     while(size > 0) {
         pt_level_t reached_level = PT_LEVEL_PT;
@@ -156,6 +155,7 @@ static int __pt_unmap(page_root_t* root, uint64_t virt, uint64_t size) {
         uint64_t sz = 1ULL << (12 + 9 * reached_level);
         if((virt & (sz - 1)) == 0 && size >= sz) {
             pte_set(entry, 0);
+            tlb_batch_add(b, virt, sz);
             virt += sz;
             size -= sz;
         } else {
@@ -163,24 +163,19 @@ static int __pt_unmap(page_root_t* root, uint64_t virt, uint64_t size) {
                 ret = -ENOMEM;
                 goto out;
             }
+            tlb_batch_add(b, virt & ~(sz - 1), sz);
         }
     }
 
 
     out:
-        tlb_flush_range(virt_flush, size_flush);
         return ret;
 }
 
-int pt_map(page_root_t* root, uint64_t virt, uint64_t phys, uint64_t size, const page_attribute_t* attr) {
-    if((virt | phys | size) & (PAGE_SIZE - 1)) return -EINVAL;
-    if(virt + size < virt || phys + size < phys) return -EINVAL;
-    if(size == 0) return -EINVAL;
-    if(attr->read != true) return -EINVAL;
-    uint64_t rflags = spin_irqsave(&root->lock);
+static int __pt_map(page_root_t* root, uint64_t virt, uint64_t phys, uint64_t size, const page_attribute_t* attr, tlb_batch_t* b) {
     uint64_t start = virt;
+    uint64_t total = size;
     int ret = 0;
-    
     while(size > 0) {
         pt_level_t lvl = PT_LEVEL_PT;
         uint64_t sz = PAGE_SIZE;
@@ -213,8 +208,8 @@ int pt_map(page_root_t* root, uint64_t virt, uint64_t phys, uint64_t size, const
                 goto out;
             }
             pte_set(entry, phys | flags_to_entry(attr, lvl));
-            tlb_flush_range(virt, sz);
-            buddy_free((void*)old, 0);
+            tlb_batch_add(b, virt, sz);
+            tlb_batch_free_page(b, old);
             virt += sz;
             phys += sz;
             size -= sz;
@@ -225,19 +220,35 @@ int pt_map(page_root_t* root, uint64_t virt, uint64_t phys, uint64_t size, const
     }
 
     out: {
-        if(ret != 0 && virt > start) {
-            __pt_unmap(root, start, virt - start);
+        if(ret != 0) {
+            /* TODO: Handle unmap failure */
+            if(virt > start) __pt_unmap(root, start, virt - start, b);
+            __pt_reclaim(root, start, total, b);
         }
-        spin_irqrestore(&root->lock, rflags);
         return ret;
     }
 }
 
-int pt_unmap(page_root_t* root, uint64_t virt, uint64_t size) {
+int pt_map(page_root_t* root, uint64_t virt, uint64_t phys, uint64_t size, const page_attribute_t* attr) {
+    if((virt | phys | size) & (PAGE_SIZE - 1)) return -EINVAL;
+    if(virt + size < virt || phys + size < phys) return -EINVAL;
+    if(size == 0) return -EINVAL;
+    if(attr->read != true) return -EINVAL;
+    tlb_batch_t b = TLB_BATCH_INIT;
     uint64_t rflags = spin_irqsave(&root->lock);
-    int ret = __pt_unmap(root, virt, size);
-    if(ret == 0) __pt_reclaim(root, virt, size);
+    int ret = __pt_map(root, virt, phys, size, attr, &b);
     spin_irqrestore(&root->lock, rflags);
+    tlb_commit(&b);
+    return ret;
+}
+
+int pt_unmap(page_root_t* root, uint64_t virt, uint64_t size) {
+    tlb_batch_t b = TLB_BATCH_INIT;
+    uint64_t rflags = spin_irqsave(&root->lock);
+    int ret = __pt_unmap(root, virt, size, &b);
+    if(ret == 0) __pt_reclaim(root, virt, size, &b);
+    spin_irqrestore(&root->lock, rflags);
+    tlb_commit(&b);
     return ret;
 }
 
@@ -247,9 +258,8 @@ bool pt_protect(page_root_t* root, uint64_t virt, uint64_t size, const page_attr
     if(size == 0) return false;
     if(virt + size < virt) return false;
     if(attr->read == false) return false;
+    tlb_batch_t b = TLB_BATCH_INIT;
     uint64_t rflags = spin_irqsave(&root->lock);
-    uint64_t virt_flush = virt;
-    uint64_t size_flush = size;
     bool ret = false;
     while(size > 0) {
         pt_level_t reached_level = PT_LEVEL_PT;
@@ -266,6 +276,7 @@ bool pt_protect(page_root_t* root, uint64_t virt, uint64_t size, const page_attr
         uint64_t sz = 1ULL << (12 + 9 * reached_level);
         if((virt & (sz - 1)) == 0 && size >= sz) {
             pte_set(entry, entry_addr(*entry, reached_level, true) | flags_to_entry(attr, reached_level));
+            tlb_batch_add(&b, virt, sz);
             virt += sz;
             size -= sz;
         } else {
@@ -273,18 +284,19 @@ bool pt_protect(page_root_t* root, uint64_t virt, uint64_t size, const page_attr
                 ret = false;
                 goto out;
             }
+            tlb_batch_add(&b, virt & ~(sz - 1), sz);
         }
     }
     ret = true;
 
     out: {
-        tlb_flush_range(virt_flush, size_flush);
         /* CLFLUSH */
             /* Use clflush only when cache type changes */
             /* Has to be done for every cache line in range with mfence preceding and succeding */
             /* Has to be done on MAPPED addresses */
         /* No wbinvd because it heavily impacts performance */
         spin_irqrestore(&root->lock, rflags);
+        tlb_commit(&b);
         return ret;
     } 
 }

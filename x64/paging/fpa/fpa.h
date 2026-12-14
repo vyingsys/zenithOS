@@ -117,23 +117,6 @@ static inline page_attribute_t entry_to_flags(uint64_t entry, pt_level_t level) 
     return attr;
 }
 
-/* TODO: REMOVE AND SUBSTITUTE WITH IPI INVLPG */
-static inline void invlpg(uint64_t virt) {
-    __asm__ volatile("invlpg (%0)" :: "r"(virt) : "memory");
-}
-
-static inline void tlb_flush_range(uint64_t virt, uint64_t size) {
-    if((size / 4096) > 32) {
-        uint64_t cr3;
-        __asm__ volatile("mov %%cr3, %0; mov %0, %%cr3" : "=r"(cr3) :: "memory");
-    } else {
-        for(uint64_t i = 0; i < size; i += 4096) {
-            invlpg(virt + i);
-        }
-    }
-    /* IPI TLB SHOOTDOWN */
-}
-
 static inline void pte_set(uint64_t* entry, uint64_t val) {
     __atomic_store_n(entry, val, __ATOMIC_RELEASE);
 }

@@ -12,11 +12,16 @@ struct vma {
     uint64_t start;
     uint64_t end;
     int prot;
+    /* VMA flags are to be accessed with __atomic_*, except
+     * for vma_create_node's initialization */
     int flags;
     struct FILE *backing_file;
     uint64_t file_offset;
     struct rb_node node;
 };
+
+#define VMA_RESERVING (1 << 0)
+#define VMA_DYING (1 << 1)
 
 struct vma_tree {
     struct rb_tree tree;
@@ -27,7 +32,10 @@ struct vma_tree {
 
 /* Caller takes their lock - VMA is lockless by itself */
 /* Pointers returned by vma_find_containing()/vma_check_overlap() are valid only
- * while the caller holds vt->lock: another core may vma_remove() them. */
+ * while the caller holds vt->lock: another core may vma_remove() them.
+ * Exception: the caller that set VMA_RESERVING (via vma_create_node) or VMA_DYING
+ * owns the node: it may keep using the pointer after dropping vt->lock, and
+ * nobody else may remove it. Removal itself (vma_remove) still needs vt->lock. */
 struct vma *vma_find_containing(struct vma_tree *vt, uint64_t addr);
 struct vma *vma_check_overlap(struct vma_tree *vt, uint64_t start, uint64_t end);
 int vma_insert(struct vma_tree *vt, struct vma *new_vma, struct vma **conflict);

@@ -22,6 +22,7 @@ int mmio_init(void) {
     return 0;
 }
 
+/* Needs IF=1 and not under lock */
 void* mmio_map(uint64_t phys, uint64_t size, mmio_prot_t prot, cache_types_t cache) {
     if(size == 0) return NULL;
     if(phys + size < phys) return NULL;
@@ -50,7 +51,7 @@ void* mmio_map(uint64_t phys, uint64_t size, mmio_prot_t prot, cache_types_t cac
     if(!found_gap) {
         goto fail;
     }
-    struct vma* vma = vma_create_node(va, va + len, 0, 0);
+    struct vma* vma = vma_create_node(va, va + len, 0, VMA_RESERVING);
     if(vma == NULL) {
         goto fail;
     }
@@ -58,14 +59,17 @@ void* mmio_map(uint64_t phys, uint64_t size, mmio_prot_t prot, cache_types_t cac
         vma_free_node(vma);
         goto fail;
     }
+    spin_irqrestore(&mmio_vt->lock, rflags);
     int err = pt_map(get_fpa_root(), va, base, len, &attr);
     if(err == -EEXIST) panic("mmio: window not clean");
     if(err != 0) {
+        rflags = spin_irqsave(&mmio_vt->lock);
         vma_remove(mmio_vt, vma);
         goto fail;
     }
 
-    spin_irqrestore(&mmio_vt->lock, rflags);
+    __atomic_fetch_and(&vma->flags, ~VMA_RESERVING, __ATOMIC_RELEASE);
+
     return (void*)(va + off);
 
     fail: {
@@ -74,10 +78,12 @@ void* mmio_map(uint64_t phys, uint64_t size, mmio_prot_t prot, cache_types_t cac
     }
 }
 
+/* Needs IF=1 and not under lock */
 void* ioremap(uint64_t phys, uint64_t size) {
     return mmio_map(phys, size, MMIO_RW, CACHE_UC);
 }
 
+/* Needs IF=1 and not under lock */
 int iounmap(void* virt, uint64_t size) {
     if(size == 0) return -EINVAL;
     uint64_t v = (uint64_t)virt;
@@ -93,11 +99,18 @@ int iounmap(void* virt, uint64_t size) {
         printf("\n@f[MMIO]: Couldn't find range to unmap. [%x-%x)", va, va + len);
         return -ENOENT;
     }
+    if(__atomic_load_n(&vma->flags, __ATOMIC_ACQUIRE) & (VMA_DYING | VMA_RESERVING)) {
+        spin_irqrestore(&mmio_vt->lock, rflags);
+        return -EBUSY;
+    }
+    __atomic_fetch_or(&vma->flags, VMA_DYING, __ATOMIC_RELEASE);
+    spin_irqrestore(&mmio_vt->lock, rflags);
     int err = pt_unmap(get_fpa_root(), va, len);
     if(err < 0) {
         printf("\n@f[FPA]: Unmap request by mmio unmap failed. [%x-%x)", va, va + len);
         panic("fpa: mmio unmap failure");
     }
+    rflags = spin_irqsave(&mmio_vt->lock);
     vma_remove(mmio_vt, vma);
     spin_irqrestore(&mmio_vt->lock, rflags);
     return 0;

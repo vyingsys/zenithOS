@@ -198,11 +198,13 @@ bool fpa_takeover(BootInfo* info) {
     uint64_t old_pml4;
     __asm__ volatile("mov %%cr3, %0" : "=r"(old_pml4) :: "memory");
 
-    page_table_t* pml4 = alloc_table();
-    if(pml4 == NULL) {
+    void* pml4_new_virt = buddy_alloc(0, ZONE_DMA32);
+    if(pml4_new_virt == NULL) {
         printf("\n@f[FPA]: Could not allocate new PML4!");
         panic("fpa: pml4 allocation failed");
     }
+    memset(pml4_new_virt, 0, PAGE_SIZE);
+    page_table_t* pml4 = (page_table_t*)pml4_new_virt;
     get_fpa_root()->pml4 = pml4;
     build_kernel_map(info);
     build_map(info);

@@ -278,6 +278,7 @@ static int lapic_timer_setup(void) {
     lapic_timer_calibrate();
     lapic_timer_register();
     lapic_timer_local_start(1000);
+    __asm__ volatile("sti");
     return 0;
 }
 arch_initcall(lapic_timer_setup);

@@ -16,7 +16,6 @@ static void cpu_setup(percpu_t* cpu) {
     msr_init(cpu);
     idt_load();
     __atomic_fetch_or(&cpu->flags, CPU_INITIALISED, __ATOMIC_RELEASE);
-    printf("\n@s[INT]@t: Setup on core %d", cpu->cpu_id);
 }
 
 void interrupts_init(percpu_t* cpu) {

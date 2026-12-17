@@ -12,7 +12,6 @@ typedef enum {
 struct tss;
 struct sched_percpu;
 struct ipi_queue;
-struct kmem_cache;
 
 typedef struct percpu_t {
     struct percpu_t* self;

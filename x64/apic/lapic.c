@@ -180,7 +180,7 @@ int lapic_send_ipi(ipi_target_t target, uint32_t apic_id, ipi_mode_t mode, uint8
         lapic_write(LAPIC_ICR_LOW, cmd);
         irqrestore(rflags);
     } else {
-        __asm__ volatile("lfence; mfence" ::: "memory");
+        __asm__ volatile("mfence; lfence" ::: "memory");
         wrmsr(X2APIC_MSR_BASE + (LAPIC_ICR_LOW >> 4), ((uint64_t)apic_id << 32) | cmd);
     }
     return 0;

@@ -19,6 +19,8 @@ static page_table_t* get_or_alloc_next(page_table_t* table, uint32_t idx, uint64
         memset(new, 0, sizeof(page_table_t));
         table->entries[idx] = (uint64_t)new | INTERMEDIATE_FLAGS_MASK(flags);
     }
+    /* TODO(MAXPHYADDR): mask supposes 52 bits of support, but CPU can have less.
+     * If the CPU supports 48 bits, a 50 bits address is a certain #PF with RSVD. */
     return (page_table_t*)PTE_GET_ADDR(table->entries[idx]);
 }
 

@@ -30,7 +30,8 @@ void kmain(BootInfo* info) {
     bsp->self = bsp;
     bsp->cpu_id = 0;
     bsp->kernel_rsp = (uint64_t)(g_kernel_stack + KERNEL_STACK_SIZE) & ~0xFULL;
-
+    __atomic_store_n(&bsp->online, 1, __ATOMIC_RELEASE);
+    
     interrupts_init(bsp);
     if(!mm_init(info, boot_info_slot())) panic("mm: init failure");
     do_initcalls();

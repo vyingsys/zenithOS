@@ -4,6 +4,7 @@
 
 #include <stdint.h>
 #include "spinlock_types.h"
+#include "x64/rflags.h"
 
 static inline void spin_init(spinlock_t *lock) {
     lock->lock = 0;
@@ -35,8 +36,8 @@ static inline void spin_irqrestore(spinlock_t *lock, uint64_t rflags) {
 }
 
 static inline uint64_t irqsave(void) {
-    uint64_t rflags;
-    __asm__ volatile("pushfq; popq %0; cli" : "=r"(rflags) :: "memory");
+    uint64_t rflags = read_rflags();
+    __asm__ volatile("cli");
     return rflags;
 }
 

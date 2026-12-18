@@ -20,7 +20,7 @@ static void calibrate_tsc(void) {
     g_tsc_calibrated = 1;
 }
 
-static uint64_t timeout_us(uint32_t us) {
+uint64_t timeout_us(uint32_t us) {
     if(g_tsc_calibrated == 0) calibrate_tsc();
     return __builtin_ia32_rdtsc() + (g_tsc_per_us * (uint64_t)us);
 }

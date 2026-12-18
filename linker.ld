@@ -38,6 +38,12 @@ SECTIONS
         *(.bss .bss.*)
     }
 
+    .bug_table : {
+        __start___bug_table = .;
+        KEEP(*(__bug_table))
+        __stop___bug_table = .;
+    }
+
     _kernel_vma_end = .;
 
     /DISCARD/ : {

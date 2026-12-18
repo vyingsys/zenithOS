@@ -5,6 +5,7 @@
 #include <zos/panic.h>
 #include <zos/fb.h>
 #include <zos/x64/percpu.h>
+#include <zos/sys/bug.h>
 #include "dump.h"
 #include "frame.h"
 
@@ -31,6 +32,26 @@ static void pf_decode(const interrupt_frame* frame) {
     if(err & 16) printf("\n@f - ON FETCH OF INSTRUCTION");
 }
 
+extern const struct bug_entry __start___bug_table[], __stop___bug_table[];
+
+static const struct bug_entry *find_bug(uintptr_t rip) {
+    for(const struct bug_entry *b = __start___bug_table; b < __stop___bug_table; b++) {
+        if((uintptr_t)&b->addr_disp + b->addr_disp == rip) return b;
+    }
+    return NULL;
+}
+
+static bool ud_handler(interrupt_frame* frame) {
+    if((frame->cs & 3) != 0) {
+        return false;
+    }
+    const struct bug_entry *b = find_bug(frame->rip);
+    if(!b) return false;
+    const char *file = (const char *)((uintptr_t)&b->file_disp + b->file_disp);
+    printf("\n@a[BUG]: Found BUG!\n File: %s\n Line: %d", file, b->line);
+    return false;
+}
+
 typedef struct {
     const char* name;
     bool (*handler)(interrupt_frame* frame);
@@ -44,7 +65,7 @@ static const exception_entry_t exceptions[32] = {
     [3]  = {"BREAKPOINT", bp_handler},
     [4]  = {"OVERFLOW"},
     [5]  = {"BOUND RANGE EXCEEDED"},
-    [6]  = {"INVALID OPCODE"},
+    [6]  = {"INVALID OPCODE", ud_handler},
     [7]  = {"DEVICE NOT AVAILABLE/x87"},
     [8]  = {"DOUBLE FAULT"},
     [9]  = {"COPROCESSOR SEGMENT OVERRUN"},

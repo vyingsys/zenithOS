@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-#ifndef PERCPU_H
-#define PERCPU_H
+#ifndef X64_PERCPU_H
+#define X64_PERCPU_H
 
 #include <stdint.h>
 #include <stddef.h>

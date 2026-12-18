@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-#ifndef CPUID_H
-#define CPUID_H
+#ifndef X64_CPUID_H
+#define X64_CPUID_H
 
 #include <stdint.h>
 #include <stdbool.h>

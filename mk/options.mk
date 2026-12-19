@@ -1,9 +1,13 @@
 # SPDX-License-Identifier: GPL-2.0-only
 
 $(call opt_enum,  FONT,         vga,  vga 8x8)
+$(call opt_help,  FONT, Font used by the framebuffer console)
 $(call opt_enum,  HFMT,         A,    A a)
+$(call opt_help,  HFMT, Hex format used by numfmt)
 $(call opt_range, MAX_CPUS,     16,   2,24)
+$(call opt_help,  MAX_CPUS, Number of maximum software supported CPUs)
 $(call opt_bool,  FPA_SELFTEST, false)
+$(call opt_help,  FPA_SELFTEST, Enables fpa_selftest)
 
 # Flags, per value (FLAG_<NAME>_<value>) or for any value (FLAG_<NAME>)
 FLAG_FONT_vga := -DFONT_SELECTION=0
@@ -18,6 +22,9 @@ $(call opt_resolve)
 
 CONFIG = $(foreach o,$(OPTIONS),$($(o)))
 
-.PHONY: FORCE
+.PHONY: FORCE help
 .config.stamp: FORCE
 	@echo '$(CONFIG)' | cmp -s - $@ || echo '$(CONFIG)' > $@
+
+help:
+	@$(foreach s,$(OPTIONS),printf '%-14s: %-7s (DEFAULT: %s) (%s)\n' $(s) $($(s)) $(OPT_DEFAULT_$(s)) "$(call opt_allowed,$(s))"; printf '	%s\n' "$(OPT_HELP_$(s))";)

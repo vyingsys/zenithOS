@@ -61,3 +61,10 @@ opt_resolve = $(foreach o,$(OPTIONS),$(call opt_resolve_one,$(o)))
 
 # Anything in $(CONF) that is not a declared option is ignored, with a warning.
 opt_warn_unknown = $(foreach k,$(filter-out $(OPTIONS),$(shell sed -n 's/^[[:space:]]*\([^\#=[:space:]][^=[:space:]]*\)[[:space:]]*=.*/\1/p' $(CONF) 2>/dev/null)),$(warning $(CONF): unknown option '$(k)', ignored))
+
+opt_allowed_bool = $(call opt_use_list,$(1))
+opt_allowed_enum = $(call opt_use_list,$(1))
+opt_allowed_range = $(OPT_MIN_$(1))..$(OPT_MAX_$(1))
+opt_allowed = $(call opt_allowed_$(OPT_KIND_$(1)),$(1))
+
+opt_help = $(eval OPT_HELP_$(strip $(1)) := $(strip $(2)))

@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: GPL-2.0-only */
 #include <zos/tsc.h>
 #include <stdint.h>
 #include <zos/lapic.h>

@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: GPL-2.0-only */
 #include "tlb.h"
 #include <stdint.h>
 #include <zos/compile/limits.h>

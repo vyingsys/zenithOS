@@ -2,8 +2,21 @@
 #define IPI_H
 
 #include <stdint.h>
+#include <stddef.h>
+
+#define CSD_BUSY (1ULL << 0)
+
+typedef struct csd {
+    struct csd* next;
+    void (*func)(void* arg);
+    void* arg;
+    uint64_t flags;
+} csd_t;
+
+#define CSD_INIT { .next = NULL, .func = NULL, .arg = NULL, .flags = 0 }
 
 int ipi_call(uint32_t dest_id, void (*func)(void* arg), void* arg);
+int ipi_call_async(uint32_t dest_id, csd_t* csd, void (*func)(void* arg), void* arg);
 
 #ifdef IPI_TEST
     typedef struct {

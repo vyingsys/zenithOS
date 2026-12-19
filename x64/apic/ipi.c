@@ -14,15 +14,7 @@
 #include <zos/tsc.h>
 #include <zos/ipi.h>
 
-#define CSD_BUSY (1ULL << 0)
 #define CSD_SYNC (1ULL << 1)
-
-typedef struct csd {
-    struct csd* next;
-    void (*func)(void* arg);
-    void* arg;
-    uint64_t flags;
-} csd_t;
 
 typedef struct ipi_queue {
     csd_t* head;
@@ -91,6 +83,31 @@ int ipi_call(uint32_t dest_id, void (*func)(void* arg), void* arg) {
         __builtin_ia32_pause();
     }
     /* TODO: enable_preempt() */
+    return 0;
+}
+
+int ipi_call_async(uint32_t dest_id, csd_t* csd, void (*func)(void* arg), void* arg) {
+    BUG_ON(dest_id >= MAX_SUPPORTED_CPUS);
+    BUG_ON(csd == NULL);
+    BUG_ON(func == NULL);
+    percpu_t* dest = smp_get_percpu(dest_id);
+    if(__atomic_load_n(&dest->online, __ATOMIC_ACQUIRE) != 1) {
+        return -ENODEV;
+    }
+    percpu_t* self = get_percpu();
+    if(dest_id == self->cpu_id) {
+        uint64_t rflags = irqsave();
+        func(arg);
+        irqrestore(rflags);
+        return 0;
+    }
+    uint64_t old = __atomic_fetch_or(&csd->flags, CSD_BUSY, __ATOMIC_ACQUIRE);
+    if(old & CSD_BUSY) {
+        return -EBUSY;
+    }
+    csd->func = func;
+    csd->arg = arg;
+    ipi_enqueue(dest, csd);
     return 0;
 }
 

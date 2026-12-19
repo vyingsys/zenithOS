@@ -10,7 +10,6 @@
 #include <zos/panic.h>
 #include <stdint.h>
 #include <stdbool.h>
-#include "internal_flags.h"
 
 #define REGION_MAX_NAME_SIZE 24U
 typedef struct {
@@ -250,8 +249,6 @@ uint64_t memblock_alloc(uint64_t size, const char* name) {
     memblock_reserve(addr, size, name);
     return addr;
 }
-
-#define VERBOSE_MEMBLOCK_OUTPUT
 
 #ifdef VERBOSE_MEMBLOCK_OUTPUT
     static void memblock_check_sanity(void) {

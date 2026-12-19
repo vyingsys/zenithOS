@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-2.0-only
+/* SPDX-License-Identifier: GPL-2.0-only */
 ENTRY(krnl_stack_change)
 
 SECTIONS
@@ -10,9 +10,9 @@ SECTIONS
         *(.text .text.*)
         *(.init.text)
     }
-    
-    _rodata_kernel = .;
+
     .rodata : ALIGN(4096) {
+        _rodata_kernel = .;
         *(.rodata .rodata.*)
     }
     .initcalls : ALIGN(8) {

@@ -38,6 +38,27 @@ _Static_assert(sizeof(ipi_queue_t) == 64, "ipi_queue_t is not of size 64 bytes")
 
 static ipi_queue_t queues[MAX_SUPPORTED_CPUS];
 
+static void ipi_enqueue(percpu_t* dest, csd_t* csd) {
+    csd_t* head = __atomic_load_n(&dest->ipi_queue->head, __ATOMIC_ACQUIRE);
+    do {
+        __atomic_store_n(&csd->next, head, __ATOMIC_RELAXED);
+    } while(!__atomic_compare_exchange_n(&dest->ipi_queue->head, &head, csd, false, __ATOMIC_RELEASE, __ATOMIC_RELAXED));
+    if(head == NULL) {
+        int ret = -EIO;
+        uint8_t i = 0;
+        for(; (i < 7) && (ret != 0); i++) {
+            ret = lapic_send_ipi(IPI_TARGET_ONE, dest->apic_id, IPI_MODE_FIXED, VEC_IPI_CALL);
+        }
+        #ifdef IPI_TEST
+            if(ret == 0) __atomic_fetch_add(&dest->ipi_queue->ipis_sent, 1, __ATOMIC_RELAXED);
+        #endif
+        if(ret != 0) {
+            printf("\n@f[IPI]: Could not send IPI - %u -> %u\n ret: %d\n Attempt: %u", get_percpu()->cpu_id, dest->cpu_id, (int64_t)ret, i);
+            panic("ipi: fail on send");
+        }
+    }
+}
+
 int ipi_call(uint32_t dest_id, void (*func)(void* arg), void* arg) {
     BUG_ON(!(read_rflags() & RFLAGS_IF));
     BUG_ON(dest_id >= MAX_SUPPORTED_CPUS);
@@ -60,24 +81,7 @@ int ipi_call(uint32_t dest_id, void (*func)(void* arg), void* arg) {
         .arg = arg,
         .flags = CSD_BUSY | CSD_SYNC
     };
-    csd_t* head = __atomic_load_n(&dest->ipi_queue->head, __ATOMIC_ACQUIRE);
-    do {
-        __atomic_store_n(&csd.next, head, __ATOMIC_RELAXED);
-    } while(!__atomic_compare_exchange_n(&dest->ipi_queue->head, &head, &csd, false, __ATOMIC_RELEASE, __ATOMIC_RELAXED));
-    if(head == NULL) {
-        int ret = -EIO;
-        uint8_t i = 0;
-        for(; (i < 7) && (ret != 0); i++) {
-            ret = lapic_send_ipi(IPI_TARGET_ONE, dest->apic_id, IPI_MODE_FIXED, VEC_IPI_CALL);
-        }
-        #ifdef IPI_TEST
-            if(ret == 0) __atomic_fetch_add(&dest->ipi_queue->ipis_sent, 1, __ATOMIC_RELAXED);
-        #endif
-        if(ret != 0) {
-            printf("\n@f[IPI]: Could not send IPI - %u -> %u\n ret: %d\n Attempt: %u", self->cpu_id, dest_id, (int64_t)ret, i);
-            panic("ipi: fail on send");
-        }
-    }
+    ipi_enqueue(dest, &csd);
     uint64_t deadline = timeout_ms(5000);
     while(__atomic_load_n(&csd.flags, __ATOMIC_ACQUIRE) & CSD_BUSY) {
         if(rdtsc() >= deadline) {

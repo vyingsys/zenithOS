@@ -17,6 +17,11 @@ include mk/run.mk
 .PHONY: all clean
 
 all: $(EFI_TARGET) $(KERNEL_TARGET)
+	@$(MAKE) --no-print-directory report
+
+report:
+	@echo "Compiled with: "
+	@$(foreach s,$(OPTIONS),printf '%-14s: %-7s\n' $(s) $($(s));)
 
 clean:
 	rm -rf $(BUILD_DIR) $(ISO_DIR) $(ISO_FILE) .config.stamp

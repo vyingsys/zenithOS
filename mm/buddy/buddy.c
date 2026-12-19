@@ -295,314 +295,313 @@ static void _buddy_seed_cb(uint64_t phys_start, uint64_t size, void* ctx) {
 }
 
 #ifdef BUDDY_STRESS_TEST
+    #define PGFL_AUDIT_MARK (1ULL << 3)
+    PAGE_FLAG(Mark, PGFL_AUDIT_MARK)
 
-#define PGFL_AUDIT_MARK (1ULL << 3)
-PAGE_FLAG(Mark, PGFL_AUDIT_MARK)
-
-void buddy_audit(void) {
-    uint64_t grand_total = 0;
-    for(zone_types_t zone = ZONE_DMA; zone < ZONE_COUNT; zone++) {
-        uint64_t rflags = spin_irqsave(&zones[zone].lock);
-        uint64_t total = 0;
-        for(uint8_t order = 0; order <= MAX_BUDDY_ORDER; order++) {
-            uint64_t count = 0;
-            for(page_t* page = zones[zone].free_area[order].head; page != NULL; page = page->buddy.next) {
-                count++;
-                if(count > get_max_pfn()) {
-                    panic("buddy/audit: cycle in free list");
-                }
-                uint64_t pfn = page_to_pfn(page);
-                if(pfn >= get_max_pfn()) {
-                    printf("\n@f[BUDDY]: Buddy at order %u in zone %u exceeds max pfn (%x vs %x)", order, zone, pfn, get_max_pfn());
-                    panic("buddy: audit failure");
-                }
-                if(pfn % (1ULL << order) != 0) {
-                    printf("\n@f[BUDDY]: Buddy at order %u in zone %u is not multiple of its order(PFN: %x)", order, zone, pfn);
-                    panic("buddy: audit failure");
-                }
-                if(pfn + (1ULL << order) > get_max_pfn()) {
-                    printf("\n@f[BUDDY]: Buddy range at order %u in zone %u exceeds max pfn (%x vs %x)", order, zone, pfn, get_max_pfn());
-                    panic("buddy: audit failure");
-                }
-                if(page->order != order) {
-                    printf("\n@f[BUDDY]: Buddy at order %u in zone %u has different order(has %u vs %u) (PFN: %x)", order, zone, page->order, order, pfn);
-                    panic("buddy: audit failure");
-                }
-                if(pfn_to_zone_id(pfn) != zone || pfn_to_zone_id(pfn + (1ULL << order) - 1) != zone) {
-                    printf("\n@f[BUDDY]: Buddy at order %u in zone %u contains memory outside of zone(%x -> %x)", order, zone, pfn, pfn + (1ULL << order));
-                    panic("buddy: audit failure");
-                }
-                for(uint64_t i = pfn; i < pfn + (1ULL << order); i++) {
-                    page_t* tail = pfn_to_page(i);
-                    if(!PageFree(tail) || tail->type != PGTP_RAM) {
-                        printf("\n@f[BUDDY]: Page %u fails check:", i);
-                        printf("\n@f Free: %s", PageFree(tail) ? "YES" : "NO");
-                        printf("\n@f Type: %u vs %u", tail->type, PGTP_RAM);
+    void buddy_audit(void) {
+        uint64_t grand_total = 0;
+        for(zone_types_t zone = ZONE_DMA; zone < ZONE_COUNT; zone++) {
+            uint64_t rflags = spin_irqsave(&zones[zone].lock);
+            uint64_t total = 0;
+            for(uint8_t order = 0; order <= MAX_BUDDY_ORDER; order++) {
+                uint64_t count = 0;
+                for(page_t* page = zones[zone].free_area[order].head; page != NULL; page = page->buddy.next) {
+                    count++;
+                    if(count > get_max_pfn()) {
+                        panic("buddy/audit: cycle in free list");
+                    }
+                    uint64_t pfn = page_to_pfn(page);
+                    if(pfn >= get_max_pfn()) {
+                        printf("\n@f[BUDDY]: Buddy at order %u in zone %u exceeds max pfn (%x vs %x)", order, zone, pfn, get_max_pfn());
                         panic("buddy: audit failure");
                     }
-                    if(PageMark(tail)) {
-                        printf("\n@f[BUDDY]: Already marked! Page %u (head: %x) at order %u in zone %u", i, pfn, order, zone);
-                        printf("\n@f Pages counted so far: %u - Next: %x / Prev: %x", count, tail->buddy.next, tail->buddy.prev);
+                    if(pfn % (1ULL << order) != 0) {
+                        printf("\n@f[BUDDY]: Buddy at order %u in zone %u is not multiple of its order(PFN: %x)", order, zone, pfn);
                         panic("buddy: audit failure");
-                    } else SetPageMark(tail);
-                }
-                if(order < MAX_BUDDY_ORDER) {
-                    uint64_t buddy_pfn = (pfn ^ (1ULL << order));
-                    if(buddy_pfn < get_max_pfn()) {
-                        page_t* buddy = pfn_to_page(buddy_pfn);
-                        if(PageFree(buddy) && buddy_pfn > pfn && buddy->order == order) {
-                            printf("\n@f[BUDDY]: Merge did not happen in zone %u at order %u (%x -> %x)", zone, order, pfn, buddy_pfn);
+                    }
+                    if(pfn + (1ULL << order) > get_max_pfn()) {
+                        printf("\n@f[BUDDY]: Buddy range at order %u in zone %u exceeds max pfn (%x vs %x)", order, zone, pfn, get_max_pfn());
+                        panic("buddy: audit failure");
+                    }
+                    if(page->order != order) {
+                        printf("\n@f[BUDDY]: Buddy at order %u in zone %u has different order(has %u vs %u) (PFN: %x)", order, zone, page->order, order, pfn);
+                        panic("buddy: audit failure");
+                    }
+                    if(pfn_to_zone_id(pfn) != zone || pfn_to_zone_id(pfn + (1ULL << order) - 1) != zone) {
+                        printf("\n@f[BUDDY]: Buddy at order %u in zone %u contains memory outside of zone(%x -> %x)", order, zone, pfn, pfn + (1ULL << order));
+                        panic("buddy: audit failure");
+                    }
+                    for(uint64_t i = pfn; i < pfn + (1ULL << order); i++) {
+                        page_t* tail = pfn_to_page(i);
+                        if(!PageFree(tail) || tail->type != PGTP_RAM) {
+                            printf("\n@f[BUDDY]: Page %u fails check:", i);
+                            printf("\n@f Free: %s", PageFree(tail) ? "YES" : "NO");
+                            printf("\n@f Type: %u vs %u", tail->type, PGTP_RAM);
                             panic("buddy: audit failure");
-                        } 
+                        }
+                        if(PageMark(tail)) {
+                            printf("\n@f[BUDDY]: Already marked! Page %u (head: %x) at order %u in zone %u", i, pfn, order, zone);
+                            printf("\n@f Pages counted so far: %u - Next: %x / Prev: %x", count, tail->buddy.next, tail->buddy.prev);
+                            panic("buddy: audit failure");
+                        } else SetPageMark(tail);
                     }
-                    
+                    if(order < MAX_BUDDY_ORDER) {
+                        uint64_t buddy_pfn = (pfn ^ (1ULL << order));
+                        if(buddy_pfn < get_max_pfn()) {
+                            page_t* buddy = pfn_to_page(buddy_pfn);
+                            if(PageFree(buddy) && buddy_pfn > pfn && buddy->order == order) {
+                                printf("\n@f[BUDDY]: Merge did not happen in zone %u at order %u (%x -> %x)", zone, order, pfn, buddy_pfn);
+                                panic("buddy: audit failure");
+                            } 
+                        }
+                        
+                    }
                 }
+                if(count != zones[zone].free_area[order].nr_free) {
+                    printf("\n@f[BUDDY]: Reported free buddys at order %u in zone %u is incoherent (%x vs %x)", order, zone, count, zones[zone].free_area[order].nr_free);
+                    panic("buddy: audit failure");
+                }
+                total += count << order;
             }
-            if(count != zones[zone].free_area[order].nr_free) {
-                printf("\n@f[BUDDY]: Reported free buddys at order %u in zone %u is incoherent (%x vs %x)", order, zone, count, zones[zone].free_area[order].nr_free);
+            if(total != zones[zone].free_pages) {
+                printf("\n@f[BUDDY]: Reported free pages in zone %u is incoherent (%x vs %x)", zone, total, zones[zone].free_pages);
                 panic("buddy: audit failure");
             }
-            total += count << order;
+            grand_total += total;
+            spin_irqrestore(&zones[zone].lock, rflags);
         }
-        if(total != zones[zone].free_pages) {
-            printf("\n@f[BUDDY]: Reported free pages in zone %u is incoherent (%x vs %x)", zone, total, zones[zone].free_pages);
+        uint64_t free = 0;
+        for(uint64_t i = 0; i < get_max_pfn(); i++) {
+            page_t* page = pfn_to_page(i);
+            ClearPageMark(page);
+            if(PageFree(page)) {
+                if(!(PageBad(page) || PageReserved(page) || PageUndefined(page) || PageSlab(page) || page->type != PGTP_RAM)) {
+                    free++;
+                }
+            }
+        }
+        if(grand_total != free) {
+            printf("\n@f[BUDDY]: free pages in lists %x vs metadata %x", grand_total, free);
+            uint32_t shown = 0;
+            for(uint64_t i = 0; i < get_max_pfn() && shown < 8; i++) {
+                page_t* p = pfn_to_page(i);
+                if(PageFree(p) && !(PageBad(p) || PageReserved(p) || PageUndefined(p) || PageSlab(p) || p->type != PGTP_RAM)) {
+                    printf("\n  stray: pfn %x flags %x type %u order %u", i, p->flags, p->type, p->order);
+                    shown++;
+                }
+            }
             panic("buddy: audit failure");
         }
-        grand_total += total;
-        spin_irqrestore(&zones[zone].lock, rflags);
     }
-    uint64_t free = 0;
-    for(uint64_t i = 0; i < get_max_pfn(); i++) {
-        page_t* page = pfn_to_page(i);
-        ClearPageMark(page);
-        if(PageFree(page)) {
-            if(!(PageBad(page) || PageReserved(page) || PageUndefined(page) || PageSlab(page) || page->type != PGTP_RAM)) {
-                free++;
+
+    typedef struct {
+        uint64_t free_pages[ZONE_COUNT];
+        uint64_t nr_free[ZONE_COUNT][MAX_BUDDY_ORDER + 1];
+    } buddy_snapshot_t;
+
+    static buddy_snapshot_t snap_a;
+    static buddy_snapshot_t snap_b;
+
+    void buddy_snapshot_take(buddy_snapshot_t *s) {
+        for(zone_types_t zone = 0; zone < ZONE_COUNT; zone++) {
+            uint64_t rflags = spin_irqsave(&zones[zone].lock);
+            s->free_pages[zone] = zones[zone].free_pages;
+            for(uint8_t order = 0; order <= MAX_BUDDY_ORDER; order++) {
+                s->nr_free[zone][order] = zones[zone].free_area[order].nr_free;
+            }
+            spin_irqrestore(&zones[zone].lock, rflags);
+        }
+    }
+
+    bool buddy_snapshot_equal(const buddy_snapshot_t *a, const buddy_snapshot_t *b) {
+        for(zone_types_t zone = 0; zone < ZONE_COUNT; zone++) {
+            if(a->free_pages[zone] != b->free_pages[zone]) {
+                printf("\n@f[BUDDY]: Snapshot failed in zone %u (%x vs %x)", zone, a->free_pages[zone], b->free_pages[zone]);
+                return false;
+            }
+            for(uint8_t order = 0; order <= MAX_BUDDY_ORDER; order++) {
+                if(a->nr_free[zone][order] != b->nr_free[zone][order]) {
+                    printf("\n@f[BUDDY]: Snapshot failed in zone %u at order %u (%x vs %x)", zone, order, a->nr_free[zone][order], b->nr_free[zone][order]);
+                    return false;
+                }
             }
         }
+        return true;
     }
-    if(grand_total != free) {
-        printf("\n@f[BUDDY]: free pages in lists %x vs metadata %x", grand_total, free);
-        uint32_t shown = 0;
-        for(uint64_t i = 0; i < get_max_pfn() && shown < 8; i++) {
-            page_t* p = pfn_to_page(i);
-            if(PageFree(p) && !(PageBad(p) || PageReserved(p) || PageUndefined(p) || PageSlab(p) || p->type != PGTP_RAM)) {
-                printf("\n  stray: pfn %x flags %x type %u order %u", i, p->flags, p->type, p->order);
-                shown++;
-            }
+
+    // void buddy_stress_test(void) {
+    //     buddy_snapshot_take(&snap_a);
+    //     void* prev = NULL;
+    //     void* addr = buddy_alloc_strict(0, ZONE_NORMAL);
+    //     uint64_t count = 0;
+    //     while(addr) {
+    //         if(V2PFN(addr) < ZONE_DMA32_LIMIT_PFN || V2PFN(addr) >= get_max_pfn()) {
+    //             printf("\n@f[BUDDY]: Strict alloc exceeds limits");
+    //             panic("buddy: audit failure");
+    //         }
+    //         count++;
+    //         *(void**)addr = prev;
+    //         prev = addr;
+    //         addr = buddy_alloc_strict(0, ZONE_NORMAL);
+    //     }
+    //     if(zones[ZONE_NORMAL].free_pages != 0) {
+    //         printf("\n@f[BUDDY]: ZONE_NORMAL reports free memory even after allegedly using it all");
+    //         panic("buddy: audit failure");
+    //     }
+    //     if(count != snap_a.free_pages[ZONE_NORMAL]) {
+    //         printf("\n@f[BUDDY]: Allocation count differs from free pages (%x vs %x)", count, snap_a.free_pages[ZONE_NORMAL]);
+    //         panic("buddy: audit failure");
+    //     }
+    //     printf("\n[BUDDY]: Audit #1");
+    //     buddy_audit();
+    //     while(prev) {
+    //         void* next = *(void**)prev;
+    //         buddy_free(prev, 0);
+    //         prev = next;
+    //     }
+    //     printf("\n[BUDDY]: Audit #2");
+    //     buddy_audit();
+    //     buddy_snapshot_take(&snap_b);
+    //     if(!buddy_snapshot_equal(&snap_a, &snap_b)) {
+    //         printf("\n@f[BUDDY]: Snapshots are not equal");
+    //         panic("buddy: audit failure");
+    //     }
+    // }
+
+    static inline uint64_t mix(uint64_t x) {
+        uint64_t z = x;
+        z = (z ^ (z >> 30)) * 0xbf58476d1ce4e5b9ULL;
+        z = (z ^ (z >> 27)) * 0x94d049bb133111ebULL;
+        z ^= (z >> 31);
+        return z;
+    }
+
+    static void fill_pattern(void* block, uint8_t order, uint64_t tag) {
+        uint64_t size = (uint64_t)PAGE_SIZE << order;
+        *(uint64_t*)block = tag;
+        *(uint64_t*)((uint8_t*)block + 8) = (uint64_t)order;
+        uint64_t n = (size - 16) / 8;
+        uint64_t h = mix((uint64_t)block ^ mix(tag));
+        uint64_t* words = (uint64_t*)((uint8_t*)block + 16);
+        for(uint64_t i = 0; i < n; i++) {
+            uint64_t pattern = mix(h + i * 0x9E3779B97F4A7C15);
+            pattern = mix(pattern);
+            words[i] = pattern;
         }
-        panic("buddy: audit failure");
     }
-}
 
-typedef struct {
-    uint64_t free_pages[ZONE_COUNT];
-    uint64_t nr_free[ZONE_COUNT][MAX_BUDDY_ORDER + 1];
-} buddy_snapshot_t;
-
-static buddy_snapshot_t snap_a;
-static buddy_snapshot_t snap_b;
-
-void buddy_snapshot_take(buddy_snapshot_t *s) {
-    for(zone_types_t zone = 0; zone < ZONE_COUNT; zone++) {
-        uint64_t rflags = spin_irqsave(&zones[zone].lock);
-        s->free_pages[zone] = zones[zone].free_pages;
-        for(uint8_t order = 0; order <= MAX_BUDDY_ORDER; order++) {
-            s->nr_free[zone][order] = zones[zone].free_area[order].nr_free;
-        }
-        spin_irqrestore(&zones[zone].lock, rflags);
-    }
-}
-
-bool buddy_snapshot_equal(const buddy_snapshot_t *a, const buddy_snapshot_t *b) {
-    for(zone_types_t zone = 0; zone < ZONE_COUNT; zone++) {
-        if(a->free_pages[zone] != b->free_pages[zone]) {
-            printf("\n@f[BUDDY]: Snapshot failed in zone %u (%x vs %x)", zone, a->free_pages[zone], b->free_pages[zone]);
+    static bool verify_pattern(void* block, uint8_t order, uint64_t tag) {
+        uint64_t rtag = *(uint64_t*)block;
+        uint64_t rorder = *(uint64_t*)((uint8_t*)block + 8);
+        if(rtag != tag || rorder != order) {
+            printf("\n@f[BUDDY]: Header mismatch on verify (%x vs %x - %x vs %x)", rtag, tag, rorder, order);
             return false;
         }
-        for(uint8_t order = 0; order <= MAX_BUDDY_ORDER; order++) {
-            if(a->nr_free[zone][order] != b->nr_free[zone][order]) {
-                printf("\n@f[BUDDY]: Snapshot failed in zone %u at order %u (%x vs %x)", zone, order, a->nr_free[zone][order], b->nr_free[zone][order]);
+        uint64_t size = (uint64_t)PAGE_SIZE << order;
+        uint64_t n = (size - 16) / 8;
+        uint64_t h = mix((uint64_t)block ^ mix(tag));
+        uint64_t* words = (uint64_t*)((uint8_t*)block + 16);
+        for(uint64_t i = 0; i < n; i++) {
+            uint64_t pattern = mix(h + i * 0x9E3779B97F4A7C15);
+            pattern = mix(pattern);
+            if(words[i] != pattern) {
+                printf("\n@f[BUDDY]: Pattern mismatch on verify - Index %u of block %x / Expected: %x / Found: %x", i, block, pattern, words[i]);
                 return false;
             }
         }
+        return true;
     }
-    return true;
-}
 
-// void buddy_stress_test(void) {
-//     buddy_snapshot_take(&snap_a);
-//     void* prev = NULL;
-//     void* addr = buddy_alloc_strict(0, ZONE_NORMAL);
-//     uint64_t count = 0;
-//     while(addr) {
-//         if(V2PFN(addr) < ZONE_DMA32_LIMIT_PFN || V2PFN(addr) >= get_max_pfn()) {
-//             printf("\n@f[BUDDY]: Strict alloc exceeds limits");
-//             panic("buddy: audit failure");
-//         }
-//         count++;
-//         *(void**)addr = prev;
-//         prev = addr;
-//         addr = buddy_alloc_strict(0, ZONE_NORMAL);
-//     }
-//     if(zones[ZONE_NORMAL].free_pages != 0) {
-//         printf("\n@f[BUDDY]: ZONE_NORMAL reports free memory even after allegedly using it all");
-//         panic("buddy: audit failure");
-//     }
-//     if(count != snap_a.free_pages[ZONE_NORMAL]) {
-//         printf("\n@f[BUDDY]: Allocation count differs from free pages (%x vs %x)", count, snap_a.free_pages[ZONE_NORMAL]);
-//         panic("buddy: audit failure");
-//     }
-//     printf("\n[BUDDY]: Audit #1");
-//     buddy_audit();
-//     while(prev) {
-//         void* next = *(void**)prev;
-//         buddy_free(prev, 0);
-//         prev = next;
-//     }
-//     printf("\n[BUDDY]: Audit #2");
-//     buddy_audit();
-//     buddy_snapshot_take(&snap_b);
-//     if(!buddy_snapshot_equal(&snap_a, &snap_b)) {
-//         printf("\n@f[BUDDY]: Snapshots are not equal");
-//         panic("buddy: audit failure");
-//     }
-// }
-
-static inline uint64_t mix(uint64_t x) {
-    uint64_t z = x;
-    z = (z ^ (z >> 30)) * 0xbf58476d1ce4e5b9ULL;
-    z = (z ^ (z >> 27)) * 0x94d049bb133111ebULL;
-    z ^= (z >> 31);
-    return z;
-}
-
-static void fill_pattern(void* block, uint8_t order, uint64_t tag) {
-    uint64_t size = (uint64_t)PAGE_SIZE << order;
-    *(uint64_t*)block = tag;
-    *(uint64_t*)((uint8_t*)block + 8) = (uint64_t)order;
-    uint64_t n = (size - 16) / 8;
-    uint64_t h = mix((uint64_t)block ^ mix(tag));
-    uint64_t* words = (uint64_t*)((uint8_t*)block + 16);
-    for(uint64_t i = 0; i < n; i++) {
-        uint64_t pattern = mix(h + i * 0x9E3779B97F4A7C15);
-        pattern = mix(pattern);
-        words[i] = pattern;
-    }
-}
-
-static bool verify_pattern(void* block, uint8_t order, uint64_t tag) {
-    uint64_t rtag = *(uint64_t*)block;
-    uint64_t rorder = *(uint64_t*)((uint8_t*)block + 8);
-    if(rtag != tag || rorder != order) {
-        printf("\n@f[BUDDY]: Header mismatch on verify (%x vs %x - %x vs %x)", rtag, tag, rorder, order);
-        return false;
-    }
-    uint64_t size = (uint64_t)PAGE_SIZE << order;
-    uint64_t n = (size - 16) / 8;
-    uint64_t h = mix((uint64_t)block ^ mix(tag));
-    uint64_t* words = (uint64_t*)((uint8_t*)block + 16);
-    for(uint64_t i = 0; i < n; i++) {
-        uint64_t pattern = mix(h + i * 0x9E3779B97F4A7C15);
-        pattern = mix(pattern);
-        if(words[i] != pattern) {
-            printf("\n@f[BUDDY]: Pattern mismatch on verify - Index %u of block %x / Expected: %x / Found: %x", i, block, pattern, words[i]);
-            return false;
-        }
-    }
-    return true;
-}
-
-void buddy_stress_test(void) {
-    buddy_snapshot_t snap_c;
-    buddy_snapshot_t snap_d;
-    buddy_snapshot_take(&snap_c);
-    for(uint8_t order = 0; order <= MAX_BUDDY_ORDER; order++) {
-        printf("\n[BUDDY]: Auditing order %u...", order);
-        buddy_snapshot_take(&snap_a);
-        uint64_t snap_free_a = 0;
-        void* prev = NULL;
-        void* addr = buddy_alloc(order, ZONE_NORMAL);
-        uint64_t count = 0;
-        while(addr) {
-            count++;
-            *(void**)addr = prev;
-            prev = addr;
-            addr = buddy_alloc(order, ZONE_NORMAL);
-        }
-        buddy_snapshot_t snap_full;
-        buddy_snapshot_take(&snap_full);
-        uint64_t snap_free = 0;
-        for(zone_types_t z = 0; z < ZONE_COUNT; z++) {
-            snap_free += snap_full.free_pages[z];
-            snap_free_a += snap_a.free_pages[z];
-            for(uint8_t o = order; o <= MAX_BUDDY_ORDER; o++) {
-                if(snap_full.nr_free[z][o] != 0) {
-                    printf("\n@f[BUDDY]: Split did not work");
-                    panic("buddy: audit failure");
+    void buddy_stress_test(void) {
+        buddy_snapshot_t snap_c;
+        buddy_snapshot_t snap_d;
+        buddy_snapshot_take(&snap_c);
+        for(uint8_t order = 0; order <= MAX_BUDDY_ORDER; order++) {
+            printf("\n[BUDDY]: Auditing order %u...", order);
+            buddy_snapshot_take(&snap_a);
+            uint64_t snap_free_a = 0;
+            void* prev = NULL;
+            void* addr = buddy_alloc(order, ZONE_NORMAL);
+            uint64_t count = 0;
+            while(addr) {
+                count++;
+                *(void**)addr = prev;
+                prev = addr;
+                addr = buddy_alloc(order, ZONE_NORMAL);
+            }
+            buddy_snapshot_t snap_full;
+            buddy_snapshot_take(&snap_full);
+            uint64_t snap_free = 0;
+            for(zone_types_t z = 0; z < ZONE_COUNT; z++) {
+                snap_free += snap_full.free_pages[z];
+                snap_free_a += snap_a.free_pages[z];
+                for(uint8_t o = order; o <= MAX_BUDDY_ORDER; o++) {
+                    if(snap_full.nr_free[z][o] != 0) {
+                        printf("\n@f[BUDDY]: Split did not work");
+                        panic("buddy: audit failure");
+                    }
                 }
             }
-        }
-        printf("\n[BUDDY]: Audit #1");
-        buddy_audit();
-        void* node = prev; void* keep = NULL;
-        uint64_t free_count = 0;
-        while(node) {
-            void* next = *(void**)node;
-            if(((V2PFN(node) >> order) & 1) == 0) {
-                buddy_free(node, order);
-                free_count++;
-            }
-            else { *(void**)node = keep; keep = node; }
-            node = next;
-        }
-        if(((count << order) + snap_free) != snap_free_a) {
-            printf("\n@f[BUDDY]: Mismatch (%x vs %x)", ((count << order) + snap_free), snap_free_a);
-            panic("buddy: audit failure");
-        }
-        buddy_snapshot_t snap_half;
-        buddy_snapshot_take(&snap_half);
-        uint64_t snap_count = 0;
-        for(zone_types_t z = 0; z < ZONE_COUNT; z++) {
-            snap_count += snap_half.nr_free[z][order];
-            for(uint8_t o = 0; o <= MAX_BUDDY_ORDER; o++) {
-                if(o == order) continue;
-                if(snap_half.nr_free[z][o] != snap_full.nr_free[z][o]) {
-                    printf("\n@f[BUDDY]: Unexpected change at order %u in zone %u after half free(%x -> %x) - test order %u",
-                        o, z, snap_full.nr_free[z][o], snap_half.nr_free[z][o], order);
-                    panic("buddy: audit failure");
+            printf("\n[BUDDY]: Audit #1");
+            buddy_audit();
+            void* node = prev; void* keep = NULL;
+            uint64_t free_count = 0;
+            while(node) {
+                void* next = *(void**)node;
+                if(((V2PFN(node) >> order) & 1) == 0) {
+                    buddy_free(node, order);
+                    free_count++;
                 }
+                else { *(void**)node = keep; keep = node; }
+                node = next;
             }
-        }
-        if(free_count != snap_count) {
-            printf("\n@f[BUDDY]: Free count and snap count are not equal (%x vs %x) - order %u", free_count, snap_count, order);
-            panic("buddy: audit failure");
-        }
-        if(order != MAX_BUDDY_ORDER) {
-            if(buddy_alloc(order + 1, ZONE_NORMAL) != NULL) {
-                printf("\n@f[BUDDY]: Buddy allocated even after alleged full");
+            if(((count << order) + snap_free) != snap_free_a) {
+                printf("\n@f[BUDDY]: Mismatch (%x vs %x)", ((count << order) + snap_free), snap_free_a);
                 panic("buddy: audit failure");
             }
+            buddy_snapshot_t snap_half;
+            buddy_snapshot_take(&snap_half);
+            uint64_t snap_count = 0;
+            for(zone_types_t z = 0; z < ZONE_COUNT; z++) {
+                snap_count += snap_half.nr_free[z][order];
+                for(uint8_t o = 0; o <= MAX_BUDDY_ORDER; o++) {
+                    if(o == order) continue;
+                    if(snap_half.nr_free[z][o] != snap_full.nr_free[z][o]) {
+                        printf("\n@f[BUDDY]: Unexpected change at order %u in zone %u after half free(%x -> %x) - test order %u",
+                            o, z, snap_full.nr_free[z][o], snap_half.nr_free[z][o], order);
+                        panic("buddy: audit failure");
+                    }
+                }
+            }
+            if(free_count != snap_count) {
+                printf("\n@f[BUDDY]: Free count and snap count are not equal (%x vs %x) - order %u", free_count, snap_count, order);
+                panic("buddy: audit failure");
+            }
+            if(order != MAX_BUDDY_ORDER) {
+                if(buddy_alloc(order + 1, ZONE_NORMAL) != NULL) {
+                    printf("\n@f[BUDDY]: Buddy allocated even after alleged full");
+                    panic("buddy: audit failure");
+                }
+            }
+            printf("\n[BUDDY]: Audit #2");
+            buddy_audit();
+            while(keep) {
+                void* next = *(void**)keep;
+                buddy_free(keep, order);
+                keep = next;
+            }
+            buddy_snapshot_take(&snap_b);
+            if(!buddy_snapshot_equal(&snap_a, &snap_b)) {
+                printf("\n@f[BUDDY]: Snapshot not equal");
+                panic("buddy: stress test failure");
+            }
         }
-        printf("\n[BUDDY]: Audit #2");
-        buddy_audit();
-        while(keep) {
-            void* next = *(void**)keep;
-            buddy_free(keep, order);
-            keep = next;
-        }
-        buddy_snapshot_take(&snap_b);
-        if(!buddy_snapshot_equal(&snap_a, &snap_b)) {
+        buddy_snapshot_take(&snap_d);
+        if(!buddy_snapshot_equal(&snap_c, &snap_d)) {
             printf("\n@f[BUDDY]: Snapshot not equal");
             panic("buddy: stress test failure");
         }
     }
-    buddy_snapshot_take(&snap_d);
-    if(!buddy_snapshot_equal(&snap_c, &snap_d)) {
-        printf("\n@f[BUDDY]: Snapshot not equal");
-        panic("buddy: stress test failure");
-    }
-}
 #endif
 
 static bool initialised = false;
@@ -613,9 +612,9 @@ void setup_buddy(void) {
     memblock_free_all(_buddy_seed_cb, NULL);
     initialised = true;
     #ifdef BUDDY_STRESS_TEST
-    buddy_free(block, 0);
-    buddy_audit();
-    buddy_stress_test();
+        buddy_free(block, 0);
+        buddy_audit();
+        buddy_stress_test();
     #endif
 }
 

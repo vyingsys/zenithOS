@@ -254,57 +254,57 @@ uint64_t memblock_alloc(uint64_t size, const char* name) {
 #define VERBOSE_MEMBLOCK_OUTPUT
 
 #ifdef VERBOSE_MEMBLOCK_OUTPUT
-static void memblock_check_sanity(void) {
-    if(memblock_freed == true) {
-        printf("\n@f[MEM]: Fatal - Called `memblock_sanity_check` after `memblock_free_all`. @aAborting call.");
-        return;
-    }
-    memblock_range_t* r = &g_memblock.reserved;
-    for(uint32_t i = 0; i < r->used_entries; i++) {
-        for(uint32_t j = i + 1; j < r->used_entries; j++) {
-            uint64_t a_start = r->regions[i].phys_start;
-            uint64_t a_end = a_start + r->regions[i].size;
-            uint64_t b_start = r->regions[j].phys_start;
-            uint64_t b_end = b_start + r->regions[j].size;
+    static void memblock_check_sanity(void) {
+        if(memblock_freed == true) {
+            printf("\n@f[MEM]: Fatal - Called `memblock_sanity_check` after `memblock_free_all`. @aAborting call.");
+            return;
+        }
+        memblock_range_t* r = &g_memblock.reserved;
+        for(uint32_t i = 0; i < r->used_entries; i++) {
+            for(uint32_t j = i + 1; j < r->used_entries; j++) {
+                uint64_t a_start = r->regions[i].phys_start;
+                uint64_t a_end = a_start + r->regions[i].size;
+                uint64_t b_start = r->regions[j].phys_start;
+                uint64_t b_end = b_start + r->regions[j].size;
 
-            if((a_start < b_end) && (b_start < a_end)) {
-                printf("\n@a[MEM]: SANITY FAIL - overlap between '%s' and '%s'",
-                        r->regions[i].name, r->regions[j].name);
+                if((a_start < b_end) && (b_start < a_end)) {
+                    printf("\n@a[MEM]: SANITY FAIL - overlap between '%s' and '%s'",
+                            r->regions[i].name, r->regions[j].name);
+                }
+            }
+        }
+        r = &g_memblock.memory;
+        for(uint32_t i = 0; i < r->used_entries; i++) {
+            for(uint32_t j = i + 1; j < r->used_entries; j++) {
+                uint64_t a_start = r->regions[i].phys_start;
+                uint64_t a_end = a_start + r->regions[i].size;
+                uint64_t b_start = r->regions[j].phys_start;
+                uint64_t b_end = b_start + r->regions[j].size;
+
+                if((a_start < b_end) && (b_start < a_end)) {
+                    printf("\n@a[MEM]: SANITY FAIL - overlap between %x + %x and %x + %x",
+                            r->regions[i].phys_start, r->regions[i].size,
+                            r->regions[j].phys_start, r->regions[j].size);
+                }
             }
         }
     }
-    r = &g_memblock.memory;
-    for(uint32_t i = 0; i < r->used_entries; i++) {
-        for(uint32_t j = i + 1; j < r->used_entries; j++) {
-            uint64_t a_start = r->regions[i].phys_start;
-            uint64_t a_end = a_start + r->regions[i].size;
-            uint64_t b_start = r->regions[j].phys_start;
-            uint64_t b_end = b_start + r->regions[j].size;
 
-            if((a_start < b_end) && (b_start < a_end)) {
-                printf("\n@a[MEM]: SANITY FAIL - overlap between %x + %x and %x + %x",
-                        r->regions[i].phys_start, r->regions[i].size,
-                        r->regions[j].phys_start, r->regions[j].size);
-            }
+    void memblock_dump(void) {
+        if(memblock_freed == true) {
+            printf("\n@f[MEM]: Fatal - Called `memblock_dump` after `memblock_free_all`. @aAborting call.");
+            return;
         }
+        printf("\n@i[MEM]: Dumping info..");
+        printf("\n@i -> Address (memory): %x", g_memblock.memory.regions);
+        printf("\n@i -> Used entries (memory): %d", g_memblock.memory.used_entries);
+        printf("\n@i  -> Capacity (memory): %d", g_memblock.memory.capacity);
+        printf("\n@i -> Address (reserved): %x", g_memblock.reserved.regions);
+        printf("\n@i -> Used entries (reserved): %d", g_memblock.reserved.used_entries);
+        printf("\n@i  -> Capacity (reserved): %d", g_memblock.reserved.capacity);
+        printf("\n@i -> Max PFN: %x", g_memblock.max_pfn);
+        memblock_check_sanity();
     }
-}
-
-void memblock_dump(void) {
-    if(memblock_freed == true) {
-        printf("\n@f[MEM]: Fatal - Called `memblock_dump` after `memblock_free_all`. @aAborting call.");
-        return;
-    }
-    printf("\n@i[MEM]: Dumping info..");
-    printf("\n@i -> Address (memory): %x", g_memblock.memory.regions);
-    printf("\n@i -> Used entries (memory): %d", g_memblock.memory.used_entries);
-    printf("\n@i  -> Capacity (memory): %d", g_memblock.memory.capacity);
-    printf("\n@i -> Address (reserved): %x", g_memblock.reserved.regions);
-    printf("\n@i -> Used entries (reserved): %d", g_memblock.reserved.used_entries);
-    printf("\n@i  -> Capacity (reserved): %d", g_memblock.reserved.capacity);
-    printf("\n@i -> Max PFN: %x", g_memblock.max_pfn);
-    memblock_check_sanity();
-}
 #endif
 
 static bool initialised = false;
@@ -317,7 +317,7 @@ void setup_memblock(BootInfo* info) {
     memblock_reserve(info->FramebufferAddress, info->FramebufferHeight * info->FramebufferPitch * (info->FramebufferBpp / 8U), "framebuffer");
     memblock_reserve((uint64_t)info->MemoryMap, info->MemoryMapSize, "efi memmap");
     #ifdef VERBOSE_MEMBLOCK_OUTPUT
-    memblock_dump();
+        memblock_dump();
     #endif
     initialised = true;
 }

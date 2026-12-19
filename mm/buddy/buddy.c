@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-2.0-only
+/* SPDX-License-Identifier: GPL-2.0-only */
 #include <zos/mm/buddy.h>
 #include <zos/memblock.h>
 #include <zos/compile/limits.h>

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-2.0-only
+/* SPDX-License-Identifier: GPL-2.0-only */
 #include "kmem_internal.h"
 #include <stdbool.h>
 #include <stddef.h>

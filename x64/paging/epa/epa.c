@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-2.0-only
+/* SPDX-License-Identifier: GPL-2.0-only */
 #include <zos/memblock.h>
 #include <zos/mm/efi_mmap.h>
 #include <zos/bootInfo.h>

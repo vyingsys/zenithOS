@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-2.0-only
+/* SPDX-License-Identifier: GPL-2.0-only */
 #include <stdint.h>
 #include <zos/compile/config.h>
 #include <zos/string.h>

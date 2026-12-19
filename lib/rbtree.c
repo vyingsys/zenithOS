@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-2.0-only
+/* SPDX-License-Identifier: GPL-2.0-only */
 #include <zos/sys/rbtree.h>
 #include <stddef.h>
 #include <stdint.h>

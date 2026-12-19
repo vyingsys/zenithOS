@@ -1,0 +1,128 @@
+#include <stdint.h>
+#include <zos/lapic.h>
+#include <zos/irq.h>
+#include <zos/x64/percpu.h>
+#include <zos/x64/smp.h>
+#include <zos/x64/vectors.h>
+#include <zos/sys/bug.h>
+#include <zos/sys/error.h>
+#include <zos/compile/initcall.h>
+#include <zos/fb.h>
+#include <zos/panic.h>
+#include <zos/spinlock.h>
+#include <zos/tsc.h>
+#include <zos/ipi.h>
+
+#define CSD_BUSY (1ULL << 0)
+#define CSD_SYNC (1ULL << 1)
+
+typedef struct csd {
+    struct csd* next;
+    void (*func)(void* arg);
+    void* arg;
+    uint64_t flags;
+} csd_t;
+
+typedef struct ipi_queue {
+    csd_t* head;
+} __attribute__((aligned(64))) ipi_queue_t;
+_Static_assert(sizeof(ipi_queue_t) == 64, "ipi_queue_t is not of size 64 bytes");
+
+static ipi_queue_t queues[MAX_SUPPORTED_CPUS];
+
+int ipi_call(uint32_t dest_id, void (*func)(void* arg), void* arg) {
+    BUG_ON(!(read_rflags() & RFLAGS_IF));
+    BUG_ON(dest_id >= MAX_SUPPORTED_CPUS);
+    /* disable_preempt */
+    percpu_t* dest = smp_get_percpu(dest_id);
+    if(__atomic_load_n(&dest->online, __ATOMIC_ACQUIRE) != 1) {
+        /* enable_preempt */
+        return -ENODEV;
+    }
+    percpu_t* self = get_percpu();
+    if(dest_id == self->cpu_id) {
+        uint64_t rflags = irqsave();
+        func(arg);
+        irqrestore(rflags);
+        /* enable_preempt */
+        return 0;
+    }
+    csd_t csd = {
+        .func = func,
+        .arg = arg,
+        .flags = CSD_BUSY | CSD_SYNC
+    };
+    csd_t* head = __atomic_load_n(&dest->ipi_queue->head, __ATOMIC_ACQUIRE);
+    do {
+        __atomic_store_n(&csd.next, head, __ATOMIC_RELAXED);
+    } while(!__atomic_compare_exchange_n(&dest->ipi_queue->head, &head, &csd, false, __ATOMIC_RELEASE, __ATOMIC_RELAXED));
+    if(head == NULL) {
+        int ret = -EIO;
+        uint8_t i = 0;
+        for(; (i < 7) && (ret != 0); i++) {
+            ret = lapic_send_ipi(IPI_TARGET_ONE, dest->apic_id, IPI_MODE_FIXED, VEC_IPI_CALL);
+        }
+        if(ret != 0) {
+            printf("\n@f[IPI]: Could not send IPI - %u -> %u\n ret: %d\n Attempt: %u", self->cpu_id, dest_id, (int64_t)ret, i);
+            panic("ipi: fail on send");
+        }
+    }
+    uint64_t deadline = timeout_ms(5000);
+    while(__atomic_load_n(&csd.flags, __ATOMIC_ACQUIRE) & CSD_BUSY) {
+        if(rdtsc() >= deadline) {
+            printf("\n@f[IPI]: IPI completion timeout - %u -> %u\n Flags: %x", self->cpu_id, dest_id, csd.flags);
+            panic("ipi: csd wait for too long");
+        }
+        __builtin_ia32_pause();
+    }
+    /* TODO: enable_preempt() */
+    return 0;
+}
+
+static void ipi_handler(struct interrupt_frame* frame, void* ctx) {
+    (void)frame;
+    (void)ctx;
+    percpu_t* cpu = get_percpu();
+    ipi_queue_t* list = cpu->ipi_queue;
+    /* ipi_init should've populated the queue */
+    BUG_ON(list == NULL);
+    csd_t* head = __atomic_exchange_n(&list->head, NULL, __ATOMIC_ACQUIRE);
+    csd_t* prev = NULL;
+    csd_t* curr = head;
+    csd_t* next = NULL;
+    while(curr != NULL) {
+        next = curr->next;
+        curr->next = prev;
+        prev = curr;
+        curr = next;
+    }
+    while(prev != NULL) {
+        curr = prev->next;
+        uint64_t flags = __atomic_load_n(&prev->flags, __ATOMIC_ACQUIRE);
+        if(flags & CSD_SYNC) {
+            prev->func(prev->arg);
+            __atomic_fetch_and(&prev->flags, ~CSD_BUSY, __ATOMIC_RELEASE);
+        } else {
+            /* ASYNC */
+            void* arg = prev->arg;
+            void (*func)(void* arg) = prev->func;
+            __atomic_fetch_and(&prev->flags, ~CSD_BUSY, __ATOMIC_RELEASE);
+            func(arg);
+        }
+        prev = curr;
+    }
+}
+static const irq_desc_t ipi_desc = {
+    .fn = ipi_handler,
+    .ctx = NULL,
+    .name = "IPI Handler"
+};
+
+static int ipi_init(void) {
+    for(uint32_t i = 0; i < MAX_SUPPORTED_CPUS; i++) {
+        percpu_t* cpu = smp_get_percpu(i);
+        cpu->ipi_queue = &queues[i];
+    }
+    return irq_register(VEC_IPI_CALL, &ipi_desc);
+}
+postcore_initcall(ipi_init);

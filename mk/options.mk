@@ -12,6 +12,7 @@ $(call opt_bool,  IPI_TEST, false)
 $(call opt_help,  IPI_TEST, Enables ipi_selftest)
 $(call opt_bool,  MEMBLOCK_DEBUG, false)
 $(call opt_help,  MEMBLOCK_DEBUG, Enables VERBOSE_MEMBLOCK_OUTPUT)
+$(call opt_requires_cmp,IPI_TEST,true,MAX_CPUS,2,ge)
 
 # Flags, per value (FLAG_<NAME>_<value>) or for any value (FLAG_<NAME>)
 FLAG_FONT_vga := -DFONT_SELECTION=0
@@ -25,6 +26,7 @@ FLAG_MEMBLOCK_DEBUG_true := -DVERBOSE_MEMBLOCK_OUTPUT
 
 $(call opt_warn_unknown)
 $(call opt_resolve)
+$(call opt_check_reqs)
 
 CONFIG = $(foreach o,$(OPTIONS),$($(o)))
 

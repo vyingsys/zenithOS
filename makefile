@@ -8,6 +8,7 @@ CC  = gcc
 LD  = ld
 ASM = nasm
 
+include mk/optlib.mk
 include mk/options.mk
 include mk/boot.mk
 include mk/kernel.mk

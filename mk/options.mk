@@ -8,6 +8,8 @@ $(call opt_range, MAX_CPUS,     16,   2,24)
 $(call opt_help,  MAX_CPUS, Number of maximum software supported CPUs)
 $(call opt_bool,  FPA_SELFTEST, false)
 $(call opt_help,  FPA_SELFTEST, Enables fpa_selftest)
+$(call opt_bool,  IPI_TEST, false)
+$(call opt_help,  IPI_TEST, Enables ipi_selftest)
 
 # Flags, per value (FLAG_<NAME>_<value>) or for any value (FLAG_<NAME>)
 FLAG_FONT_vga := -DFONT_SELECTION=0
@@ -16,6 +18,7 @@ FLAG_HFMT_A := -DSTANDARD_HEX_FMT="'A'"
 FLAG_HFMT_a := -DSTANDARD_HEX_FMT="'a'"
 FLAG_MAX_CPUS = -DMAX_SUPPORTED_CPUS=$(MAX_CPUS)
 FLAG_FPA_SELFTEST_true := -DFPA_SELFTEST
+FLAG_IPI_TEST_true := -DIPI_TEST
 
 $(call opt_warn_unknown)
 $(call opt_resolve)

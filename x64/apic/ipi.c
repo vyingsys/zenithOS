@@ -25,6 +25,13 @@ typedef struct csd {
 
 typedef struct ipi_queue {
     csd_t* head;
+    #ifdef IPI_TEST
+        uint64_t irq_runs;
+        uint64_t empty_runs;
+        uint64_t batch_total;
+        uint64_t batch_max;
+        uint64_t ipis_sent;
+    #endif
 } __attribute__((aligned(64))) ipi_queue_t;
 _Static_assert(sizeof(ipi_queue_t) == 64, "ipi_queue_t is not of size 64 bytes");
 
@@ -62,6 +69,9 @@ int ipi_call(uint32_t dest_id, void (*func)(void* arg), void* arg) {
         for(; (i < 7) && (ret != 0); i++) {
             ret = lapic_send_ipi(IPI_TARGET_ONE, dest->apic_id, IPI_MODE_FIXED, VEC_IPI_CALL);
         }
+        #ifdef IPI_TEST
+            if(ret == 0) __atomic_fetch_add(&dest->ipi_queue->ipis_sent, 1, __ATOMIC_RELAXED);
+        #endif
         if(ret != 0) {
             printf("\n@f[IPI]: Could not send IPI - %u -> %u\n ret: %d\n Attempt: %u", self->cpu_id, dest_id, (int64_t)ret, i);
             panic("ipi: fail on send");
@@ -87,15 +97,27 @@ static void ipi_handler(struct interrupt_frame* frame, void* ctx) {
     /* ipi_init should've populated the queue */
     BUG_ON(list == NULL);
     csd_t* head = __atomic_exchange_n(&list->head, NULL, __ATOMIC_ACQUIRE);
-    csd_t* prev = NULL;
-    csd_t* curr = head;
-    csd_t* next = NULL;
-    while(curr != NULL) {
-        next = curr->next;
-        curr->next = prev;
-        prev = curr;
-        curr = next;
-    }
+    #ifdef IPI_TEST
+        uint64_t n = 0;
+    #endif
+        csd_t* prev = NULL;
+        csd_t* curr = head;
+        csd_t* next = NULL;
+        while(curr != NULL) {
+    #ifdef IPI_TEST
+            n++;
+    #endif
+            next = curr->next;
+            curr->next = prev;
+            prev = curr;
+            curr = next;
+        }
+    #ifdef IPI_TEST
+        list->irq_runs++;
+        if(n == 0) list->empty_runs++;
+        list->batch_total += n;
+        if(n > list->batch_max) list->batch_max = n;
+    #endif
     while(prev != NULL) {
         curr = prev->next;
         uint64_t flags = __atomic_load_n(&prev->flags, __ATOMIC_ACQUIRE);
@@ -126,3 +148,16 @@ static int ipi_init(void) {
     return irq_register(VEC_IPI_CALL, &ipi_desc);
 }
 postcore_initcall(ipi_init);
+
+#ifdef IPI_TEST
+void ipi_stats_get(uint32_t cpu, ipi_stats_t* o) {
+    ipi_queue_t* q = &queues[cpu];
+    o->irq_runs = q->irq_runs;   o->empty_runs = q->empty_runs;
+    o->batch_total = q->batch_total; o->batch_max = q->batch_max;
+    o->ipis_sent = q->ipis_sent;
+}
+void ipi_stats_reset(uint32_t cpu) {
+    ipi_queue_t* q = &queues[cpu];
+    q->irq_runs = q->empty_runs = q->batch_total = q->batch_max = q->ipis_sent = 0;
+}
+#endif

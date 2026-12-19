@@ -14,6 +14,9 @@
 #include <zos/int.h>
 #include "../paging/fpa/core.h"
 #include <zos/paging/pat.h>
+#ifdef IPI_TEST
+    #include <zos/ipi.h>
+#endif
 
 static percpu_t cpus[MAX_SUPPORTED_CPUS];
 percpu_t* smp_get_percpu(uint32_t id) {
@@ -38,7 +41,14 @@ void ap_main(uint64_t percpu) {
     lapic_timer_local_start(1000);
     __atomic_store_n(&cpu->online, 1, __ATOMIC_RELEASE);
     printf("@s [%u]", cpu->cpu_id);
-    while(1) __asm__ volatile("sti; hlt");
+    #ifdef IPI_TEST
+        while(1) {
+            ipi_test_ap_poll(cpu);
+            __asm__ volatile("sti; hlt");
+        }
+    #else
+        while(1) __asm__ volatile("sti; hlt");
+    #endif
 }
 
 int smp_init(void) {

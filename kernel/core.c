@@ -17,6 +17,9 @@
 #include <zos/ioapic.h>
 #include <zos/mm/init.h>
 #include <zos/compile/initcall.h>
+#ifdef IPI_TEST
+    #include <zos/ipi.h>
+#endif
 
 static uint8_t g_kernel_stack[KERNEL_STACK_SIZE] __attribute__((aligned(16)));
 
@@ -37,6 +40,9 @@ void kmain(BootInfo* info) {
     do_initcalls();
     extern int smp_init(void);
     smp_init();
+    #ifdef IPI_TEST
+        ipi_selftest();
+    #endif
     printf("\n@iGoing into hlt");
     while(1) __asm__ volatile("hlt");
 }

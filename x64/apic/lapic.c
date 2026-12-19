@@ -117,7 +117,20 @@ void lapic_eoi(void) {
     lapic_write(LAPIC_REG_EOI, 0);
 }
 
+#ifdef IPI_TEST
+    uint8_t lapic_fault_budget[MAX_SUPPORTED_CPUS];   /* each entry written only by its own CPU */
+#endif
+
 int lapic_send_ipi(ipi_target_t target, uint32_t apic_id, ipi_mode_t mode, uint8_t vector) {
+    #ifdef IPI_TEST
+        if(target == IPI_TARGET_ONE && mode == IPI_MODE_FIXED) {
+            uint8_t* b = &lapic_fault_budget[get_percpu()->cpu_id];
+            if(*b) {
+                (*b)--;
+                return -EIO;
+            }
+        }
+    #endif
     if(target == IPI_TARGET_ONE) {
         if(lapic_mode == LAPIC_XAPIC) {
             if(apic_id >= 0xFF) return -EINVAL;

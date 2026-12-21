@@ -5,6 +5,7 @@
 #include <stdbool.h>
 #include <zos/bootInfo.h>
 
-bool mm_init(BootInfo* info, BootInfo* vinfo);
+void early_mm_init(BootInfo* info, BootInfo* vinfo);
+bool mm_init(BootInfo* vinfo);
 
 #endif

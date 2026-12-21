@@ -36,7 +36,8 @@ void kmain(BootInfo* info) {
     __atomic_store_n(&bsp->online, 1, __ATOMIC_RELEASE);
     
     interrupts_init(bsp);
-    if(!mm_init(info, boot_info_slot())) panic("mm: init failure");
+    early_mm_init(info, boot_info_slot());
+    if(!mm_init(boot_info())) panic("mm: init failure");
     do_initcalls();
     extern int smp_init(void);
     smp_init();

@@ -14,10 +14,13 @@ extern void epa_destroy_identity(void);
 extern void setup_buddy(void);
 extern bool fpa_takeover(BootInfo* info);
 
-bool mm_init(BootInfo* info, BootInfo* vinfo) {
+void early_mm_init(BootInfo* info, BootInfo* vinfo) {
     setup_memblock(info);
     early_page_init(info, vinfo);
     metadata_init(vinfo);
+}
+
+bool mm_init(BootInfo* vinfo) {
     setup_buddy();
     epa_destroy_identity();
     if(slub_init_global() < 0) {

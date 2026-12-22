@@ -37,6 +37,16 @@ void kmain(BootInfo* info) {
     
     interrupts_init(bsp);
     early_mm_init(info, boot_info_slot());
+    int n = early_parse_cpu_nr(boot_info()->RsdpAddress);
+    if(n <= 0) {
+        printf("\n@f[ACPI]: Early ACPI Parse failed! Fallback to 1 CPU");
+        n = 1;
+    } else if(n > MAX_SUPPORTED_CPUS) {
+        printf("\n@w[ACPI]: Found %d, but kernel was compiled to support %u - Capping!", n, MAX_SUPPORTED_CPUS);
+        n = MAX_SUPPORTED_CPUS;
+    }
+    nr_cpu_ids = n;
+    printf("\n@s[ACPI]: Early scan: %d CPU(s)", n);
     if(!mm_init(boot_info())) panic("mm: init failure");
     do_initcalls();
     extern int smp_init(void);

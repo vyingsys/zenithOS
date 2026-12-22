@@ -112,7 +112,7 @@ void metadata_init(BootInfo* info) {
     uint64_t reserved = 0;
     for(uint64_t i = 0; i < max_pfn; i++) {
         page_t* page = pfn_to_page(i);
-        switch (page->type) {
+        switch(page->type) {
             case PGTP_UNDEFINED: {
                 undefined++;
                 break;

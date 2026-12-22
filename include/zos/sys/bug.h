@@ -29,6 +29,6 @@ struct bug_entry {
            "i"(sizeof(struct bug_entry)))
 
 #define BUG() do { __BUG_FLAGS(0); __builtin_unreachable(); } while(0)
-#define BUG_ON(c) do { if (unlikely(c)) BUG(); } while(0)
+#define BUG_ON(c) do { if(unlikely(c)) BUG(); } while(0)
 
 #endif

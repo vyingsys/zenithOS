@@ -6,7 +6,7 @@
 #include <stdbool.h>
 #include <zos/compile/limits.h>
 
-/* =-= MADT =-= */
+/* MADT */
 typedef struct {
     uint32_t apic_id;
     uint32_t uid;
@@ -54,10 +54,10 @@ typedef struct {
 
 const acpi_madt_info_t* acpi_get_madt_info(void);
 
-/* =-= HPET =-= */
+/* HPET */
 typedef struct {
     uint64_t phys;
-    uint8_t  number;
+    uint8_t number;
     uint16_t min_tick;
 } acpi_hpet_info_t;
 

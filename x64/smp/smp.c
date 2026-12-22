@@ -33,7 +33,7 @@ int smp_percpu_init(void) {
     if(nr_cpu_ids == 1) return 0;
     uint64_t size = (nr_cpu_ids - 1) * sizeof(percpu_t);
     uint8_t order = 0;
-    while((PAGE_SIZE << order) < size) {
+    while((uint64_t)(PAGE_SIZE << order) < size) {
         order++;
     }
     void* arr = buddy_alloc(order, ZONE_NORMAL);

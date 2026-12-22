@@ -7,6 +7,8 @@
 #include <zos/compile/limits.h>
 #include <zos/panic.h>
 #include <zos/fb.h>
+#include <zos/sys/bug.h>
+#include <zos/paging/epa.h>
 #include "epa.h"
 #include <stdint.h>
 #include <stddef.h>
@@ -139,4 +141,23 @@ void epa_destroy_identity(void) {
             : "r"(kernel_pml4)
             : "memory"
     );
+}
+
+static void early_map_page_ro(uint64_t phys_page) {
+    uint64_t virt = phys_page + MMIO_OFFSET;
+    uint64_t flags = PG_PRESENT | PG_NO_EXEC;
+    page_table_t* pdpt = get_or_alloc_next(kernel_pml4, PML4_INDEX(virt), flags);
+    page_table_t* pd = get_or_alloc_next(pdpt, PDPT_INDEX(virt), flags);
+    page_table_t* pt = get_or_alloc_next(pd, PD_INDEX(virt), flags);
+    uint64_t want = phys_page | PT_FLAGS_MASK(flags);
+    uint64_t* pte = &pt->entries[PT_INDEX(virt)];
+    if(PTE_IS_PRESENT(*pte)) BUG_ON(*pte != want);
+    *pte = want;
+}
+
+void* epa_early_map(uint64_t phys, uint64_t size) {
+    uint64_t start = PAGE_ALIGN(phys);
+    uint64_t end = PAGE_ALIGN_UP(phys + size);
+    for(uint64_t p = start; p < end; p += PAGE_SIZE) early_map_page_ro(p);
+    return (void*)(phys + MMIO_OFFSET);
 }

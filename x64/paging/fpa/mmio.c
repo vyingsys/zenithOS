@@ -4,12 +4,12 @@
 #include <zos/spinlock.h>
 #include <zos/compile/limits.h>
 #include <zos/paging/pat.h>
+#include <zos/paging/mmio.h>
 #include <zos/sys/error.h>
 #include <zos/fb.h>
 #include "fpa.h"
 #include "core.h"
 #include "vma.h"
-#include "mmio.h"
 #include <stdint.h>
 #include <stddef.h>
 #include <stdbool.h>

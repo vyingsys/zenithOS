@@ -8,11 +8,11 @@
 #include <zos/compile/limits.h>
 #include <zos/bootInfo.h>
 #include <zos/paging/pat.h>
+#include <zos/paging/mmio.h>
 #include <zos/mm/efi_mmap.h>
 #include "fpa.h"
 #include "core.h"
 #include "vma.h"
-#include "mmio.h"
 #include <stdint.h>
 #include <stddef.h>
 #include <stdbool.h>

@@ -4,22 +4,23 @@
 #include <zos/spinlock.h>
 #include <zos/string.h>
 #include <zos/sys/error.h>
+#include <zos/x64/smp.h>
 
-#define CACHE_POOL_ORDER 1
-#define CACHE_POOL_MAX_AMOUNT (((uint64_t)PAGE_SIZE << CACHE_POOL_ORDER) / sizeof(kmem_cache_t))
-_Static_assert(CACHE_POOL_MAX_AMOUNT >= 16, "CACHE_POOL_MAX_AMOUNT less than 16");
+#define CACHE_POOL_MAX_AMOUNT 64
 #define CACHE_MAP_WORDS (U16_ALIGN_UP(CACHE_POOL_MAX_AMOUNT, 32) / 32)
+static uint32_t cache_stride = 0;
+static uint8_t cache_pool_order = 0;
 
-static kmem_cache_t *cache_pool = NULL;
+static uint8_t* cache_pool = NULL;
 static spinlock_t cache_pool_lock;
 static uint32_t cache_map[CACHE_MAP_WORDS];
 
 uint16_t slub_cache_id(kmem_cache_t* cache) {
-    return cache - cache_pool;
+    return ((uint8_t*)cache - cache_pool) / cache_stride;
 }
 
 kmem_cache_t* slub_cache_by_id(uint16_t id) {
-    return cache_pool + id;
+    return (kmem_cache_t*)(cache_pool + (id * cache_stride));
 }
 
 static int16_t first_free_cache(void) {
@@ -67,8 +68,8 @@ kmem_cache_t *kmem_cache_create(const char *name, size_t size, uint16_t align, u
     }
     cache_map[slot / 32] |= (1U << (slot % 32));
     spin_irqrestore(&cache_pool_lock, rflags);
-    kmem_cache_t *cache = &cache_pool[slot];
-    memset((void *)cache, 0, sizeof(kmem_cache_t));
+    kmem_cache_t *cache = slub_cache_by_id(slot);
+    memset((void*)cache, 0, cache_stride);
     spin_init(&cache->lock);
     strncpy(cache->name, name, 31);
     cache->name[31] = '\0';
@@ -90,12 +91,12 @@ bool kmem_cache_destroy(kmem_cache_t *cache) {
     uint64_t rflags = spin_irqsave(&cache->lock);
     if(cache->full != NULL || cache->partial != NULL)
         goto fail;
-    for(uint16_t i = 0; i < MAX_SUPPORTED_CPUS; i++) {
+    for(uint32_t i = 0; i < nr_cpu_ids; i++) {
         if(cache->cpu_slab[i] != NULL && slub_state_load(cache->cpu_slab[i]).inuse != 0)
             goto fail;
     }
 
-    for(uint16_t i = 0; i < MAX_SUPPORTED_CPUS; i++) {
+    for(uint32_t i = 0; i < nr_cpu_ids; i++) {
         if(cache->cpu_slab[i] != NULL) {
             slub_slab_destroy(cache, cache->cpu_slab[i]);
             cache->cpu_slab[i] = NULL;
@@ -123,7 +124,11 @@ uint16_t kmem_cache_objs_per_slab(kmem_cache_t *cache) {
 }
 
 int slub_pool_init(void) {
-    void *pool = buddy_alloc(CACHE_POOL_ORDER, ZONE_NORMAL);
+    cache_stride = U32_ALIGN_UP((sizeof(kmem_cache_t) + (nr_cpu_ids * sizeof(void*))), 64);
+    while((uint32_t)(PAGE_SIZE << cache_pool_order) < cache_stride * CACHE_POOL_MAX_AMOUNT) {
+        cache_pool_order++;
+    }
+    void *pool = buddy_alloc(cache_pool_order, ZONE_NORMAL);
     if(pool == NULL) return -ENOMEM;
     cache_pool = pool;
     spin_init(&cache_pool_lock);
@@ -131,7 +136,7 @@ int slub_pool_init(void) {
 }
 
 void slub_pool_release(void) {
-    kmem_cache_t* pool = cache_pool;
+    uint8_t* pool = cache_pool;
     cache_pool = NULL;
-    buddy_free(pool, CACHE_POOL_ORDER);
+    buddy_free(pool, cache_pool_order);
 }

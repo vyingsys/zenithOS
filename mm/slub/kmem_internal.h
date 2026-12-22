@@ -32,7 +32,7 @@ typedef struct kmem_cache {
     uint32_t free_count;
 
     /* Slot i is written only by CPU i (under lock), except by destroy. */
-    struct page* cpu_slab[MAX_SUPPORTED_CPUS];
+    struct page* cpu_slab[];
 } kmem_cache_t;
 
 #define SLUB_POISON_BYTE 0x6B

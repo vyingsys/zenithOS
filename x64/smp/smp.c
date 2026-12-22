@@ -18,6 +18,8 @@
     #include <zos/ipi.h>
 #endif
 
+uint32_t nr_cpu_ids = 1;
+
 static percpu_t cpus[MAX_SUPPORTED_CPUS];
 percpu_t* smp_get_percpu(uint32_t id) {
     return &cpus[id];

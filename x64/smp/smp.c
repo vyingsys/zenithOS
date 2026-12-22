@@ -14,15 +14,37 @@
 #include <zos/int.h>
 #include "../paging/fpa/core.h"
 #include <zos/paging/pat.h>
+#include <zos/x64/smp.h>
 #ifdef IPI_TEST
     #include <zos/ipi.h>
 #endif
 
 uint32_t nr_cpu_ids = 1;
 
-static percpu_t cpus[MAX_SUPPORTED_CPUS];
+static percpu_t bsp_cpu = {};
+static percpu_t* ap_cpus = NULL;
 percpu_t* smp_get_percpu(uint32_t id) {
-    return &cpus[id];
+    if(id == 0) return &bsp_cpu;
+    if(id >= nr_cpu_ids || __atomic_load_n(&ap_cpus, __ATOMIC_ACQUIRE) == NULL) return NULL;
+    return &ap_cpus[id - 1];
+}
+
+int smp_percpu_init(void) {
+    if(nr_cpu_ids == 1) return 0;
+    uint64_t size = (nr_cpu_ids - 1) * sizeof(percpu_t);
+    uint8_t order = 0;
+    while((PAGE_SIZE << order) < size) {
+        order++;
+    }
+    void* arr = buddy_alloc(order, ZONE_NORMAL);
+    if(arr == NULL) {
+        printf("\n@w[SMP]: Could not allocate percpu array");
+        nr_cpu_ids = 1;
+        return -ENOMEM;
+    }
+    memset(arr, 0, size);
+    __atomic_store_n(&ap_cpus, arr, __ATOMIC_RELEASE);
+    return 0;
 }
 
 typedef struct {
@@ -96,7 +118,7 @@ int smp_init(void) {
         if(!madt_cpu->enabled) continue;
         if(cpu_id >= nr_cpu_ids) break;
         if(madt_cpu->apic_id == self_id) continue;
-        percpu_t* cpu = &cpus[cpu_id];
+        percpu_t* cpu = smp_get_percpu(cpu_id);
         cpu->self = cpu;
         cpu->cpu_id = cpu_id;
         cpu->apic_id = madt_cpu->apic_id;

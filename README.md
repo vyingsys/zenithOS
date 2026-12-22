@@ -79,7 +79,7 @@ takes precedence over `build.conf`, which takes precedence over the defaults.
 
 | Option           | Values          | Default | Meaning                                |
 | ---------------- | --------------- | ------- | -------------------------------------- |
-| `FONT`           | `vga`, `8x8`    | `vga`   | console font: 8x16 VGA or 8x8          |
+| `FONT`           | `vga`, `8x8`    | `8x8`   | console font: 8x16 VGA or 8x8          |
 | `HFMT`           | `A`, `a`        | `A`     | upper or lower case hexadecimal output |
 | `MAX_CPUS`       | 2 to 24         | 16      | maximum number of supported processors |
 | `FPA_SELFTEST`   | `true`, `false` | `false` | runs a page table selftest during boot |

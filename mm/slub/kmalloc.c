@@ -27,9 +27,6 @@ int slub_init_global(void) {
             return -ENOMEM;
         }
     }
-    extern void slub_cache_stress_test(uint64_t seed);
-    uint64_t seed = rand();
-    slub_cache_stress_test(seed);
     printf("\n@s[SLUB]: Initialised");
     initialised = true;
     return 0;

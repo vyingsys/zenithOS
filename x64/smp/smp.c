@@ -84,42 +84,46 @@ int smp_init(void) {
     extern void ap_main(uint64_t percpu);
     mailbox->entry = (uint64_t)ap_main;
 
-    const acpi_madt_info_t* madt = acpi_get_madt_info();
+    percpu_t* self = smp_get_percpu(0);
     uint32_t self_id = lapic_get_id();
-    uint16_t cpu_id = 0;
+    self->apic_id = self_id;
+    const acpi_madt_info_t* madt = acpi_get_madt_info();
+    if(madt == NULL) return -ENOENT;
+    uint16_t cpu_id = 1;
     printf("\n@i  -> [INFO]@t: Booting APs...");
-    for(uint8_t i = 0; i < madt->cpu_count; i++) {
+    for(uint32_t i = 0; i < madt->cpu_count; i++) {
         const acpi_cpu_t* madt_cpu = &madt->cpus[i];
         if(!madt_cpu->enabled) continue;
-        if(cpu_id >= MAX_SUPPORTED_CPUS) break;
+        if(cpu_id >= nr_cpu_ids) break;
+        if(madt_cpu->apic_id == self_id) continue;
         percpu_t* cpu = &cpus[cpu_id];
         cpu->self = cpu;
         cpu->cpu_id = cpu_id;
         cpu->apic_id = madt_cpu->apic_id;
-        if(madt_cpu->apic_id != self_id) {
-            void* stack = buddy_alloc(4, ZONE_NORMAL);
-            memset(stack, 0, 64 * 1024);
-            uint64_t stack_top = (uint64_t)stack + 64 * 1024;
-            cpu->kernel_rsp = stack_top;
+        void* stack = buddy_alloc(4, ZONE_NORMAL);
+        if(stack == NULL) {
+            printf("\n@f[SMP]: Could not allocate stack for CPU %u", cpu_id);
+            return -ENOMEM;
         }
+        memset(stack, 0, 64 * 1024);
+        uint64_t stack_top = (uint64_t)stack + 64 * 1024;
+        cpu->kernel_rsp = stack_top;
         cpu->user_rsp_stack = 0;
-        if(madt_cpu->apic_id != self_id) {
-            mailbox->stack = cpu->kernel_rsp;
-            mailbox->percpu = (uint64_t)cpu;
-            mailbox->status = 0;
-            __asm__ volatile("sfence" ::: "memory");
-            lapic_send_ipi(IPI_TARGET_ONE, madt_cpu->apic_id, IPI_MODE_INIT, 0);
-            sleep_ms(10);
-            lapic_send_ipi(IPI_TARGET_ONE, madt_cpu->apic_id, IPI_MODE_STARTUP, 0x08);
-            sleep_ms(1);
-            if(cpu->online != 1) lapic_send_ipi(IPI_TARGET_ONE, madt_cpu->apic_id, IPI_MODE_STARTUP, 0x08);
-            uint64_t deadline = timeout_ms(30);
-            while(rdtsc() < deadline) {
-                if(cpu->online == 1) break;
-                __asm__ volatile("pause");
-            }
-            if(cpu->online != 1) printf("@f [%u]", cpu_id);
+        mailbox->stack = cpu->kernel_rsp;
+        mailbox->percpu = (uint64_t)cpu;
+        mailbox->status = 0;
+        __asm__ volatile("sfence" ::: "memory");
+        lapic_send_ipi(IPI_TARGET_ONE, madt_cpu->apic_id, IPI_MODE_INIT, 0);
+        sleep_ms(10);
+        lapic_send_ipi(IPI_TARGET_ONE, madt_cpu->apic_id, IPI_MODE_STARTUP, 0x08);
+        sleep_ms(1);
+        if(__atomic_load_n(&cpu->online, __ATOMIC_ACQUIRE) != 1) lapic_send_ipi(IPI_TARGET_ONE, madt_cpu->apic_id, IPI_MODE_STARTUP, 0x08);
+        uint64_t deadline = timeout_ms(30);
+        while(rdtsc() < deadline) {
+            if(__atomic_load_n(&cpu->online, __ATOMIC_ACQUIRE) == 1) break;
+            __asm__ volatile("pause");
         }
+        if(__atomic_load_n(&cpu->online, __ATOMIC_ACQUIRE) != 1) printf("@f [%u]", cpu_id);
         cpu_id++;
     }
     return 0;

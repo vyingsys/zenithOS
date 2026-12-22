@@ -4,6 +4,7 @@
 #include <stdbool.h>
 #include <zos/bootInfo.h>
 #include <zos/paging/mmio.h>
+#include <zos/paging/epa.h>
 #include <zos/fb.h>
 #include <zos/string.h>
 #include <zos/sys/error.h>
@@ -17,6 +18,7 @@
 #define XSDT_SIGNATURE "XSDT"
 
 static const xsdt_t* acpi_xsdt = NULL;
+static bool acpi_early = true;
 
 static bool acpi_checksum_ok(const void* ptr, size_t len) {
     uint8_t sum = 0;
@@ -28,10 +30,12 @@ static bool acpi_checksum_ok(const void* ptr, size_t len) {
 }
 
 static void* acpi_map(uint64_t phys, uint64_t size) {
+    if(acpi_early) return epa_early_map(phys, size);
     return mmio_map(phys, size, MMIO_RO, CACHE_WB);
 }
 
 static int acpi_unmap(const void* ptr, uint64_t size) {
+    if(acpi_early) return 0; /* Tables will be dismantled by fpa_takeover() */
     return iounmap((void*)ptr, size);
 }
 
@@ -143,3 +147,24 @@ static int acpi_start(void) {
     return acpi_init(boot_info()->RsdpAddress);
 }
 core_initcall(acpi_start);
+
+int early_parse_cpu_nr(uint64_t rsdp_phys) {
+    int ret = -EINVAL;
+    uint64_t xsdt_addr = 0;
+    if(acpi_validate_rsdp(rsdp_phys, &xsdt_addr) < 0) goto out;
+    const xsdt_t* xsdt = (const xsdt_t*)acpi_map_table(xsdt_addr);
+    if(xsdt == NULL || !acpi_signature_is(&xsdt->header, XSDT_SIGNATURE)) goto out;
+    uint32_t entries = (xsdt->header.len - sizeof(sdt_t)) / 8;
+    for(uint32_t i = 0; i < entries; i++) {
+        uint64_t phys = xsdt->entries[i];
+        const sdt_t* hdr = acpi_map(phys, sizeof(sdt_t));
+        if(hdr == NULL || !acpi_signature_is(hdr, "APIC")) continue;
+        const sdt_t* madt = acpi_map_table(phys);
+        if(madt == NULL) continue;
+        ret = madt_count_cpus(madt);
+        break;
+    }
+    out:
+        acpi_early = false;
+        return ret;
+}

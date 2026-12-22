@@ -13,10 +13,14 @@
 static acpi_madt_info_t madt_info;
 static bool madt_valid = false;
 
+static inline bool madt_cpu_usable(uint32_t flags) {
+    return (flags & 1) || (flags & 2);   /* enabled || online capable */
+}
+
 static void madt_add_cpu(uint32_t apic_id, uint32_t uid, uint32_t flags) {
+    if(!madt_cpu_usable(flags)) return;
     bool enabled = flags & 1;
     bool online_capable = flags & 2;
-    if(!enabled && !online_capable) return;
     if(madt_info.cpu_count >= MAX_SUPPORTED_CPUS) {
         printf("\n@w[ACPI]: MADT has more CPU entries than supported, ignoring and capping at %x", MAX_SUPPORTED_CPUS);
         return;
@@ -170,4 +174,25 @@ int madt_parse(void) {
 const acpi_madt_info_t* acpi_get_madt_info(void) {
     if(!madt_valid) return NULL;
     return (const acpi_madt_info_t*)&madt_info;
+}
+
+int madt_count_cpus(const sdt_t* sdt) {
+    if(sdt->len < sizeof(madt_t)) return -EINVAL;
+    const madt_t* madt = (const madt_t*)sdt;
+    const uint8_t* p = madt->entries;
+    const uint8_t* end = (const uint8_t*)madt + madt->header.len;
+    int n = 0;
+    while(p + sizeof(madt_entry_header_t) <= end) {
+        const madt_entry_header_t* head = (const madt_entry_header_t*)p;
+        if(head->len < sizeof(madt_entry_header_t) || p + head->len > end) return -EINVAL;
+        if(head->type == MADT_LAPIC) {
+            if(head->len < sizeof(madt_lapic_t)) return -EINVAL;
+            if(madt_cpu_usable(((const madt_lapic_t*)p)->flags)) n++;
+        } else if(head->type == MADT_X2APIC) {
+            if(head->len < sizeof(madt_x2apic_t)) return -EINVAL;
+            if(madt_cpu_usable(((const madt_x2apic_t*)p)->flags)) n++;
+        }
+        p += head->len;
+    }
+    return n;
 }

@@ -104,42 +104,4 @@ void metadata_init(BootInfo* info) {
     allocate_array();
     align_array(info);
     memblock_align_state(align_cb, NULL);
-    uint64_t undefined = 0;
-    uint64_t undescribed = 0;
-    uint64_t ram = 0;
-    uint64_t mmio = 0;
-    uint64_t efi_reserved = 0;
-    uint64_t reserved = 0;
-    for(uint64_t i = 0; i < max_pfn; i++) {
-        page_t* page = pfn_to_page(i);
-        switch(page->type) {
-            case PGTP_UNDEFINED: {
-                undefined++;
-                break;
-            }
-            case PGTP_UNDESCRIBED: {
-                undescribed++;
-                break;
-            }
-            case PGTP_RAM: {
-                ram++;
-                break;
-            }
-            case PGTP_MMIO: {
-                mmio++;
-                break;
-            }
-            case PGTP_EFI_RESERVED: {
-                efi_reserved++;
-                break;
-            }
-            case PGTP_RESERVED: {
-                reserved++;
-                break;
-            }
-        }
-    }
-    printf("\n[Metadata]:\n @fUNDEFINED: %x\n @dUNDESCRIBED: %x\n @sRAM: %x\n @wMMIO: %x\n @iEFI RESERVED: %x\n @iRESERVED: %x", undefined, undescribed, ram, mmio, efi_reserved, reserved);
-    printf("\n[Metadata]: sum of found types: %x", undescribed + undefined + ram + mmio + efi_reserved + reserved);
-    printf("\n[Metadata]: max_pfn = %x", max_pfn);
 }

@@ -217,11 +217,8 @@ bool fpa_takeover(const BootInfo* info) {
         }
         pml4->entries[i] = V2P_ADDR(table) | PG_PRESENT | PG_WRITABLE;
     }
-    printf("\n@s[FPA]: Built upper PML4E entries!");
-    printf("\n@s[FPA]: Built new map! Switching!");
     uint64_t pml4_phys = V2P_ADDR(pml4);
     __asm__ volatile("mov %0, %%cr3" :: "r"(pml4_phys) : "memory");
-    printf("\n@s[FPA]: SWITCHED!");
     page_table_t* ex_pml4 = (page_table_t*)P2V_ADDR(old_pml4 & PTE_ADDR_MASK);
     for(uint64_t i = 0; i < 512; i++) {
         if(PTE_IS_PRESENT(ex_pml4->entries[i])) {
@@ -255,5 +252,6 @@ bool fpa_takeover(const BootInfo* info) {
     #ifdef FPA_SELFTEST
         fpa_selftest();
     #endif
+    printf("\n@s[FPA]: Initiliased");
     return true;
 }

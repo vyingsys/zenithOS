@@ -48,7 +48,6 @@ static void ioapic_write(const ioapic_t* io, uint8_t reg, uint32_t val) {
 }
 
 static void ioapic_mask_all(ioapic_t* io) {
-    printf("\n@i[IOAPIC]: Masking...");
     uint64_t rflags = spin_irqsave(&io->lock);
     for(uint32_t i = 0; i < io->pin_count; i++) {
         ioapic_write(io, IOAPIC_REG_REDTBL + 2 * i, IOAPIC_RED_MASKED);
@@ -172,7 +171,6 @@ static bool ioapic_init(void) {
         ioapics[i].gsi_base = madt->ioapics[i].gsi_base;
         /* No need to take lock here */
         uint32_t reg = ioapic_read(&ioapics[i], IOAPIC_REG_VER);
-        uint32_t ver = reg & 0xFF;
         uint32_t pin_count =  ((reg >> 16) & 0xFF) + 1;
         if(pin_count > 120) {
             printf("\n@f[IOAPIC]: Too many pins: %u", pin_count);
@@ -180,8 +178,7 @@ static bool ioapic_init(void) {
         }
         ioapics[i].pin_count = pin_count;
         ioapic_count++;
-        printf("\n@s[IOAPIC]: VER: %x - Address: %x", ver, madt->ioapics[i].address);
-        printf("\n@s[IOAPIC]: ID %u - GSI Base: %x - Pins: %u", madt->ioapics[i].id, madt->ioapics[i].gsi_base, ioapics[i].pin_count);
+        printf("\n@s[IOAPIC]: ID: %x - Address: %x", madt->ioapics[i].id, madt->ioapics[i].address);
         ioapic_mask_all(&ioapics[i]);
     }
     return true;

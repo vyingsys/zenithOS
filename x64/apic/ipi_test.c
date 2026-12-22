@@ -571,7 +571,7 @@ static bool test_enodev(void) {
         .dst = 0,
         .seq = 0
     };
-    for(uint32_t i = 0; i < MAX_SUPPORTED_CPUS; i++) {
+    for(uint32_t i = 0; i < nr_cpu_ids; i++) {
         if(__atomic_load_n(&smp_get_percpu(i)->online, __ATOMIC_ACQUIRE) == 1) continue;
         csd_t csd = CSD_INIT;
         int ret = ipi_call(i, test_fn, &p);
@@ -624,7 +624,7 @@ static bool test_async_api(void) {
 
 bool ipi_selftest(void) {
     n_active = 0;
-    for(uint32_t i = 0; i < MAX_SUPPORTED_CPUS; i++) {
+    for(uint32_t i = 0; i < nr_cpu_ids; i++) {
         if(__atomic_load_n(&smp_get_percpu(i)->online, __ATOMIC_ACQUIRE) == 1) {
             active[n_active++] = i;
         }

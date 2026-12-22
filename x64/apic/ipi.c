@@ -53,7 +53,7 @@ static void ipi_enqueue(percpu_t* dest, csd_t* csd) {
 
 int ipi_call(uint32_t dest_id, void (*func)(void* arg), void* arg) {
     BUG_ON(!(read_rflags() & RFLAGS_IF));
-    BUG_ON(dest_id >= MAX_SUPPORTED_CPUS);
+    BUG_ON(dest_id >= nr_cpu_ids);
     /* disable_preempt */
     percpu_t* dest = smp_get_percpu(dest_id);
     if(__atomic_load_n(&dest->online, __ATOMIC_ACQUIRE) != 1) {
@@ -87,7 +87,7 @@ int ipi_call(uint32_t dest_id, void (*func)(void* arg), void* arg) {
 }
 
 int ipi_call_async(uint32_t dest_id, csd_t* csd, void (*func)(void* arg), void* arg) {
-    BUG_ON(dest_id >= MAX_SUPPORTED_CPUS);
+    BUG_ON(dest_id >= nr_cpu_ids);
     BUG_ON(csd == NULL);
     BUG_ON(func == NULL);
     percpu_t* dest = smp_get_percpu(dest_id);
@@ -163,7 +163,7 @@ static const irq_desc_t ipi_desc = {
 };
 
 static int ipi_init(void) {
-    for(uint32_t i = 0; i < MAX_SUPPORTED_CPUS; i++) {
+    for(uint32_t i = 0; i < nr_cpu_ids; i++) {
         percpu_t* cpu = smp_get_percpu(i);
         cpu->ipi_queue = &queues[i];
     }

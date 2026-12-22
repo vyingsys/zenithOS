@@ -4,5 +4,6 @@
 #include <stdint.h>
 
 void* epa_early_map(uint64_t phys, uint64_t size);
+void epa_early_unmap(uint64_t virt, uint64_t size);
 
 #endif

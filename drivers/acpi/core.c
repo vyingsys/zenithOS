@@ -35,7 +35,10 @@ static void* acpi_map(uint64_t phys, uint64_t size) {
 }
 
 static int acpi_unmap(const void* ptr, uint64_t size) {
-    if(acpi_early) return 0; /* Tables will be dismantled by fpa_takeover() */
+    if(acpi_early) {
+        epa_early_unmap((uint64_t)ptr, size);
+        return 0;
+    }
     return iounmap((void*)ptr, size);
 }
 
@@ -103,16 +106,20 @@ static const sdt_t* acpi_map_table(uint64_t phys) {
     return sdt;
 }
 
-const sdt_t* acpi_find_table(const char* signature) {
-    if(acpi_xsdt == NULL) return NULL;
-    uint32_t entries = (acpi_xsdt->header.len - sizeof(sdt_t)) / 8;
+static const sdt_t* acpi_find_table_in(const xsdt_t* xsdt, const char* signature) {
+    if(xsdt == NULL) return NULL;
+    uint32_t entries = (xsdt->header.len - sizeof(sdt_t)) / 8;
     for(uint32_t i = 0; i < entries; i++) {
-        const sdt_t* table = acpi_map_table(acpi_xsdt->entries[i]);
+        const sdt_t* table = acpi_map_table(xsdt->entries[i]);
         if(table == NULL) continue;
         if(acpi_signature_is(table, signature)) return table;
-        acpi_unmap(table, table->len);
+        acpi_release_table(table);
     }
     return NULL;
+}
+
+const sdt_t* acpi_find_table(const char* signature) {
+    return acpi_find_table_in(acpi_xsdt, signature);
 }
 
 void acpi_release_table(const sdt_t* table) {
@@ -153,17 +160,13 @@ int early_parse_cpu_nr(uint64_t rsdp_phys) {
     uint64_t xsdt_addr = 0;
     if(acpi_validate_rsdp(rsdp_phys, &xsdt_addr) < 0) goto out;
     const xsdt_t* xsdt = (const xsdt_t*)acpi_map_table(xsdt_addr);
-    if(xsdt == NULL || !acpi_signature_is(&xsdt->header, XSDT_SIGNATURE)) goto out;
-    uint32_t entries = (xsdt->header.len - sizeof(sdt_t)) / 8;
-    for(uint32_t i = 0; i < entries; i++) {
-        uint64_t phys = xsdt->entries[i];
-        const sdt_t* hdr = acpi_map(phys, sizeof(sdt_t));
-        if(hdr == NULL || !acpi_signature_is(hdr, "APIC")) continue;
-        const sdt_t* madt = acpi_map_table(phys);
-        if(madt == NULL) continue;
-        ret = madt_count_cpus(madt);
-        break;
-    }
+    if(xsdt == NULL || !acpi_signature_is(&xsdt->header, XSDT_SIGNATURE)) goto out_xsdt;
+    const sdt_t* madt = acpi_find_table_in(xsdt, "APIC");
+    if(madt == NULL) goto out_xsdt;
+    ret = madt_count_cpus(madt);
+    acpi_release_table(madt);
+    out_xsdt:
+        acpi_release_table(&xsdt->header);
     out:
         acpi_early = false;
         return ret;

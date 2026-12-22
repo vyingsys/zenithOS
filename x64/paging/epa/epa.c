@@ -26,6 +26,13 @@ static page_table_t* get_or_alloc_next(page_table_t* table, uint32_t idx, uint64
     return (page_table_t*)PTE_GET_ADDR(table->entries[idx]);
 }
 
+static page_table_t* get_next(page_table_t* table, uint32_t idx) {
+    if(PTE_IS_PRESENT(table->entries[idx])) {
+        return (page_table_t*)PTE_GET_ADDR(table->entries[idx]);
+    }
+    return NULL;
+}
+
 static void map_2mb(page_table_t* pml4, uint64_t phys_addr, uint64_t flags, uint64_t off) {
     if(phys_addr % PAGE_SIZE_2MB != 0) panic("epa: tried 2mb map with unaligned phys");
     uint64_t virt = phys_addr + off;
@@ -161,3 +168,27 @@ void* epa_early_map(uint64_t phys, uint64_t size) {
     for(uint64_t p = start; p < end; p += PAGE_SIZE) early_map_page_ro(p);
     return (void*)(phys + MMIO_OFFSET);
 }
+
+static void early_unmap_page_ro(uint64_t virt) {
+    page_table_t* pdpt = get_next(kernel_pml4, PML4_INDEX(virt));
+    if(!pdpt) return;
+    page_table_t* pd = get_next(pdpt, PDPT_INDEX(virt));
+    if(!pd) return;
+    page_table_t* pt = get_next(pd, PD_INDEX(virt));
+    if(!pt) return;
+
+    uint64_t* pte = &pt->entries[PT_INDEX(virt)];
+    if(!PTE_IS_PRESENT(*pte)) return;
+
+    *pte = 0;
+    __asm__ volatile("invlpg (%0)" :: "r"(virt) : "memory");
+}
+
+void epa_early_unmap(uint64_t virt, uint64_t size) {
+    uint64_t start = PAGE_ALIGN(virt);
+    uint64_t end = PAGE_ALIGN_UP(virt + size);
+    for(uint64_t p = start; p < end; p += PAGE_SIZE) {
+        early_unmap_page_ro(p);
+    }
+}
+

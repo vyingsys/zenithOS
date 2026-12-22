@@ -17,7 +17,7 @@
 #include <stddef.h>
 #include <stdbool.h>
 
-static void build_map(BootInfo* info) {
+static void build_map(const BootInfo* info) {
     efi_mmap_t mmap;
     efi_mmap_init(&mmap, info->MemoryMap, info->MemoryMapSize, info->MemoryMapDescriptorSize);
     page_attribute_t attr = {0};
@@ -56,7 +56,7 @@ static void build_map(BootInfo* info) {
     if(!PTE_IS_PRESENT(get_fpa_root()->pml4->entries[PML4_INDEX(PAGE_OFFSET)])) panic("fpa: could not make hhdm");
 }
 
-static void build_kernel_map(BootInfo* info) {
+static void build_kernel_map(const BootInfo* info) {
     extern char _kernel_vma[];
     extern char _kernel_vma_end[];
     uint64_t kvma = PAGE_ALIGN((uint64_t)_kernel_vma);
@@ -193,7 +193,7 @@ static void build_kernel_map(BootInfo* info) {
     }
 #endif
 
-bool fpa_takeover(BootInfo* info) {
+bool fpa_takeover(const BootInfo* info) {
     spin_init(&get_fpa_root()->lock);
     uint64_t old_pml4;
     __asm__ volatile("mov %%cr3, %0" : "=r"(old_pml4) :: "memory");

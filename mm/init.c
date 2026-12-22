@@ -12,7 +12,7 @@
 extern void early_page_init(BootInfo* info, BootInfo* vinfo);
 extern void epa_destroy_identity(void);
 extern void setup_buddy(void);
-extern bool fpa_takeover(BootInfo* info);
+extern bool fpa_takeover(const BootInfo* info);
 
 void early_mm_init(BootInfo* info, BootInfo* vinfo) {
     setup_memblock(info);
@@ -20,7 +20,7 @@ void early_mm_init(BootInfo* info, BootInfo* vinfo) {
     metadata_init(vinfo);
 }
 
-bool mm_init(BootInfo* vinfo) {
+bool mm_init(const BootInfo* vinfo) {
     setup_buddy();
     epa_destroy_identity();
     if(slub_init_global() < 0) {

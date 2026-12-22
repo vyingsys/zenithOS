@@ -6,6 +6,6 @@
 #include <zos/bootInfo.h>
 
 void early_mm_init(BootInfo* info, BootInfo* vinfo);
-bool mm_init(BootInfo* vinfo);
+bool mm_init(const BootInfo* vinfo);
 
 #endif

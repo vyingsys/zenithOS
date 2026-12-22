@@ -10,6 +10,7 @@
 #include <zos/paging/pat.h>
 #include <zos/paging/mmio.h>
 #include <zos/mm/efi_mmap.h>
+#include <zos/sys/error.h>
 #include "fpa.h"
 #include "core.h"
 #include "vma.h"

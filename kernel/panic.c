@@ -20,9 +20,10 @@ void panic_begin(void) {
         }
         while(1) __asm__ volatile("cli; hlt");
     }
-    for(size_t i = 0; i < MAX_SUPPORTED_CPUS; i++) {
+    for(size_t i = 0; i < nr_cpu_ids; i++) {
         if((int32_t)i == me) continue;
         percpu_t* cpu = smp_get_percpu(i);
+        if(cpu == NULL) continue;
         size_t flags = __atomic_load_n(&cpu->flags, __ATOMIC_ACQUIRE);
         if(flags & CPU_INITIALISED) lapic_send_ipi(IPI_TARGET_ONE, cpu->apic_id, IPI_MODE_NMI, 0);
     }

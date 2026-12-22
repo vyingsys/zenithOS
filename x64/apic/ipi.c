@@ -172,14 +172,14 @@ static int ipi_init(void) {
 postcore_initcall(ipi_init);
 
 #ifdef IPI_TEST
-void ipi_stats_get(uint32_t cpu, ipi_stats_t* o) {
-    ipi_queue_t* q = &queues[cpu];
-    o->irq_runs = q->irq_runs;   o->empty_runs = q->empty_runs;
-    o->batch_total = q->batch_total; o->batch_max = q->batch_max;
-    o->ipis_sent = q->ipis_sent;
-}
-void ipi_stats_reset(uint32_t cpu) {
-    ipi_queue_t* q = &queues[cpu];
-    q->irq_runs = q->empty_runs = q->batch_total = q->batch_max = q->ipis_sent = 0;
-}
+    void ipi_stats_get(uint32_t cpu, ipi_stats_t* o) {
+        ipi_queue_t* q = &queues[cpu];
+        o->irq_runs = q->irq_runs;   o->empty_runs = q->empty_runs;
+        o->batch_total = q->batch_total; o->batch_max = q->batch_max;
+        o->ipis_sent = q->ipis_sent;
+    }
+    void ipi_stats_reset(uint32_t cpu) {
+        ipi_queue_t* q = &queues[cpu];
+        q->irq_runs = q->empty_runs = q->batch_total = q->batch_max = q->ipis_sent = 0;
+    }
 #endif

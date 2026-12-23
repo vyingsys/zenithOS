@@ -959,42 +959,42 @@ static bool test_api(void) {
 }
 
 #ifdef IPI_TEST_PANIC
-static void nop_fn(void* arg) {
-    (void)arg;
-}
-
-static void stuck_fn(void* arg) {
-    (void)arg;
-    spin_until(rdtsc() + tsc_per_ms * 7000);
-}
-
-static void test_panic(void) {
-    uint32_t t = active[1];
-    csd_t csd = CSD_INIT;
-    cpumask_t one;
-    cpumask_zero(&one);
-    __cpumask_set_cpu(t, &one);
-    printf("\n@i[IPI-T]: panic case %u, a BUG/panic is expected now", (uint32_t)IPI_TEST_PANIC);
-
-    switch(IPI_TEST_PANIC) {
-        case 1: __asm__ volatile("cli"); ipi_call(t, nop_fn, NULL); break;
-        case 2: ipi_call(nr_cpu_ids, nop_fn, NULL); break;
-        case 3: ipi_call(t, NULL, NULL); break;
-        case 4: ipi_call_async(nr_cpu_ids, &csd, nop_fn, NULL); break;
-        case 5: ipi_call_async(t, NULL, nop_fn, NULL); break;
-        case 6: ipi_call_async(t, &csd, NULL, NULL); break;
-        case 7: __asm__ volatile("cli"); ipi_call_many(&one, nop_fn, NULL, true); break;
-        case 8: ipi_call_many(NULL, nop_fn, NULL, true); break;
-        case 9: ipi_call_many(&one, NULL, NULL, true); break;
-        case 10: __asm__ volatile("cli"); ipi_on_each_cpu(nop_fn, NULL, true); break;
-        case 11: ipi_on_each_cpu(NULL, NULL, true); break;
-        case 12: lapic_fault_budget[get_percpu()->cpu_id] = 7; ipi_call(t, nop_fn, NULL); break;
-        case 13: ipi_call(t, stuck_fn, NULL); break;
-        default: break;
+    static void nop_fn(void* arg) {
+        (void)arg;
     }
-    __asm__ volatile("sti");
-    printf("\n@f[IPI-T]: panic case %u did NOT halt", (uint32_t)IPI_TEST_PANIC);
-}
+
+    static void stuck_fn(void* arg) {
+        (void)arg;
+        spin_until(rdtsc() + tsc_per_ms * 7000);
+    }
+
+    static void test_panic(void) {
+        uint32_t t = active[1];
+        csd_t csd = CSD_INIT;
+        cpumask_t one;
+        cpumask_zero(&one);
+        __cpumask_set_cpu(t, &one);
+        printf("\n@i[IPI-T]: panic case %u, a BUG/panic is expected now", (uint32_t)IPI_TEST_PANIC);
+
+        switch(IPI_TEST_PANIC) {
+            case 1: __asm__ volatile("cli"); ipi_call(t, nop_fn, NULL); break;
+            case 2: ipi_call(nr_cpu_ids, nop_fn, NULL); break;
+            case 3: ipi_call(t, NULL, NULL); break;
+            case 4: ipi_call_async(nr_cpu_ids, &csd, nop_fn, NULL); break;
+            case 5: ipi_call_async(t, NULL, nop_fn, NULL); break;
+            case 6: ipi_call_async(t, &csd, NULL, NULL); break;
+            case 7: __asm__ volatile("cli"); ipi_call_many(&one, nop_fn, NULL, true); break;
+            case 8: ipi_call_many(NULL, nop_fn, NULL, true); break;
+            case 9: ipi_call_many(&one, NULL, NULL, true); break;
+            case 10: __asm__ volatile("cli"); ipi_on_each_cpu(nop_fn, NULL, true); break;
+            case 11: ipi_on_each_cpu(NULL, NULL, true); break;
+            case 12: lapic_fault_budget[get_percpu()->cpu_id] = 7; ipi_call(t, nop_fn, NULL); break;
+            case 13: ipi_call(t, stuck_fn, NULL); break;
+            default: break;
+        }
+        __asm__ volatile("sti");
+        printf("\n@f[IPI-T]: panic case %u did NOT halt", (uint32_t)IPI_TEST_PANIC);
+    }
 #endif
 
 bool ipi_selftest(void) {

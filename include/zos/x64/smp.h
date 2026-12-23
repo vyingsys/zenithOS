@@ -9,5 +9,6 @@ extern uint32_t nr_cpu_ids;
 struct percpu_t;
 struct percpu_t* smp_get_percpu(uint32_t id);
 void smp_setup(void);
+int smp_init(void);
 
 #endif

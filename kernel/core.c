@@ -47,7 +47,6 @@ void kmain(BootInfo* info) {
     if(!mm_init(boot_info())) panic("mm: init failure");
     smp_setup();
     do_initcalls();
-    extern int smp_init(void);
     smp_init();
     printf("\n@iGoing into hlt");
     while(1) __asm__ volatile("hlt");

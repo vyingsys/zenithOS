@@ -125,9 +125,11 @@ int lapic_send_ipi(ipi_target_t target, uint32_t apic_id, ipi_mode_t mode, uint8
     #ifdef IPI_TEST
         if(target == IPI_TARGET_ONE && mode == IPI_MODE_FIXED) {
             uint8_t* b = &lapic_fault_budget[get_percpu()->cpu_id];
-            if(*b) {
-                (*b)--;
-                return -EIO;
+            uint8_t v = __atomic_load_n(b, __ATOMIC_RELAXED);
+            while(v != 0) {
+                if(__atomic_compare_exchange_n(b, &v, (uint8_t)(v - 1), false, __ATOMIC_RELAXED, __ATOMIC_RELAXED)) {
+                    return -EIO;
+                }
             }
         }
     #endif

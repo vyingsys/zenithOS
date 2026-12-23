@@ -10,6 +10,7 @@ $(call opt_bool,  FPA_SELFTEST, false)
 $(call opt_help,  FPA_SELFTEST, Enables fpa_selftest)
 $(call opt_bool,  IPI_TEST, false)
 $(call opt_help,  IPI_TEST, Enables ipi_selftest)
+$(call opt_range, IPI_TEST_PANIC, 0, 0, 13)
 $(call opt_bool,  MEMBLOCK_DEBUG, false)
 $(call opt_help,  MEMBLOCK_DEBUG, Enables VERBOSE_MEMBLOCK_OUTPUT)
 $(call opt_requires_cmp,IPI_TEST,true,MAX_CPUS,2,ge)
@@ -22,6 +23,7 @@ FLAG_HFMT_a := -DSTANDARD_HEX_FMT="'a'"
 FLAG_MAX_CPUS = -DMAX_SUPPORTED_CPUS=$(MAX_CPUS)
 FLAG_FPA_SELFTEST_true := -DFPA_SELFTEST
 FLAG_IPI_TEST_true := -DIPI_TEST
+FLAG_IPI_TEST_PANIC = -DIPI_TEST_PANIC=$(IPI_TEST_PANIC)
 FLAG_MEMBLOCK_DEBUG_true := -DVERBOSE_MEMBLOCK_OUTPUT
 
 $(call opt_warn_unknown)

@@ -1,26 +1,7 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
 /*
- * ipi_test.c - stress test for ipi_call() and ipi_call_async(), driven by the BSP.
+ * ipi_test.c - stress test for everything ipi.c exports, driven by the BSP.
  * Build only with -DIPI_TEST.
- * The BSP publishes a round (cmd.gen) with a common TSC start time. Idle APs
- * notice it from their `sti; hlt` loop, spin until start_tsc and then every
- * sender fires together. Nobody calls printf during a round: each CPU only
- * writes its own cpu_stat_t, the BSP prints once everybody is done.
- * Accounting is exact: tx[src][dst] (written by src) must equal rx[dst][src]
- * (written by dst, from the handler). The payload lives on the sender's stack,
- * carries a checksum and is poisoned once the call is over, so a late or
- * duplicated execution shows up as bad_payload or as a count mismatch.
- *
- * Every round uses one call kind: SYNC (ipi_call), ASYNC (ipi_call_async) or
- * MIX (random choice per call, so both kinds share the same queues).
- *
- * ASYNC is different from SYNC in one important way: the handler releases
- * CSD_BUSY *before* running the callback. BUSY going low therefore means
- * "the csd can be reused", NOT "the callback has finished" and not even
- * "the callback has started". The sender keeps ASYNC_DEPTH slots {csd, payload}
- * on its own stack; the callback sets payload.done as its very last action and
- * the sender reaps a slot (waits for done, checks that BUSY is gone, poisons
- * csd and payload) before reusing it and before leaving run_sender().
  */
 #ifdef IPI_TEST
 
@@ -32,15 +13,20 @@
 #include <zos/panic.h>
 #include <zos/string.h>
 #include <zos/tsc.h>
+#include <zos/lapic.h>
 #include <zos/sys/error.h>
 #include <zos/compile/limits.h>
 #include <zos/x64/percpu.h>
 #include <zos/x64/smp.h>
 #include <zos/x64/rflags.h>
+#include <zos/x64/vectors.h>
 
-#define SOAK_PASSES 200
+#define SOAK_PASSES 100
 #define TARGET_NONE 0xFFFFFFFFU
-#define ASYNC_DEPTH 8 /* async calls a single sender keeps in flight */
+#define TARGET_ALL 0xFFFFFFFEU
+#define ASYNC_DEPTH 8
+#define CHAIN_HOPS 4
+#define BATCH_LEN 8
 #define PLAN_COUNT (sizeof(plan) / sizeof(plan[0]))
 
 extern uint8_t lapic_fault_budget[MAX_SUPPORTED_CPUS];
@@ -59,20 +45,27 @@ typedef enum {
 typedef enum {
     CALL_SYNC,
     CALL_ASYNC,
+    CALL_CHAIN,
+    CALL_MANY,
+    CALL_MANY_NW,
+    CALL_EACH,
+    CALL_EACH_NW,
     CALL_MIX
 } call_kind;
 
-static const char* const kind_str[] = { "sync", "async", "mix" };
+#define KIND_COUNT CALL_MIX
+
+static const char* const kind_str[] = { "sync", "async", "chain", "many", "many-nw", "each", "each-nw", "mix" };
 
 typedef struct {
     const char* name;
     test_mode mode;
-    test_target tgt; /* A2O only */
+    test_target tgt;
     call_kind kind;
-    uint32_t iters; /* calls per sender */
-    uint32_t jitter_mask; /* max pause loops between calls (see run_sender) */
-    uint32_t fault_max; /* lapic_send_ipi fails rng % (fault_max + 1) times per call */
-    uint32_t hold_us; /* A2O: target keeps IF=0 for this long, repeatedly */
+    uint32_t iters;
+    uint32_t jitter_mask;
+    uint32_t fault_max;
+    uint32_t hold_us;
 } round_cfg_t;
 
 typedef struct {
@@ -80,28 +73,38 @@ typedef struct {
     uint32_t dst;
     uint64_t seq;
     uint64_t check;
-    uint64_t t_done; /* async only: TSC when the callback finished */
-    uint32_t done; /* async only: set by the callback as its last action */
+    uint64_t t_done;
+    uint32_t pending;
+    uint32_t hops;
+    csd_t* csd;
+    cpumask_t want;
+    cpumask_t ran;
 } payload_t;
 
 typedef struct {
     csd_t csd;
     payload_t p;
-    uint64_t t0; /* TSC at submission */
+    uint64_t t0;
     bool inflight;
-} async_slot_t;
+} call_slot_t;
 
 typedef struct {
-    uint32_t tx[MAX_SUPPORTED_CPUS]; /* ok calls sent per dst (main context) */
-    uint32_t rx[MAX_SUPPORTED_CPUS]; /* calls executed per src (handler context) */
+    uint32_t tx[MAX_SUPPORTED_CPUS];
+    uint32_t htx[MAX_SUPPORTED_CPUS];
+    uint32_t rx[MAX_SUPPORTED_CPUS];
+    uint32_t kinds[KIND_COUNT];
     uint32_t calls;
-    uint32_t async_calls; /* subset of calls */
     uint32_t errs;
+    uint32_t herrs;
     int32_t last_err;
-    uint32_t bad_payload; /* handler context only */
-    uint32_t wrong_cpu; /* handler context only */
-    uint32_t if_set; /* handler context only */
-    uint32_t bad_csd; /* async: BUSY still set when the callback had already run */
+    uint32_t bad_payload;
+    uint32_t wrong_cpu;
+    uint32_t dup;
+    uint32_t if_set;
+    uint32_t if_lost;
+    uint32_t bad_csd;
+    uint32_t bad_wait;
+    uint32_t bad_ran;
     uint64_t lat_sum;
     uint64_t lat_max;
     uint32_t done_gen;
@@ -118,8 +121,6 @@ typedef struct {
     uint64_t start_tsc;
     uint64_t hold_cycles;
     uint64_t open_cycles;
-    uint32_t n_active;
-    uint32_t active[MAX_SUPPORTED_CPUS];
 } __attribute__((aligned(64))) cmd_t;
 
 typedef struct {
@@ -129,7 +130,7 @@ typedef struct {
 typedef struct {
     uint64_t remote;
     uint64_t total_calls;
-    uint64_t async_calls;
+    uint64_t kinds[KIND_COUNT];
     uint64_t lat_sum;
     uint64_t lat_max;
     uint32_t lat_cpu;
@@ -138,10 +139,22 @@ typedef struct {
     int32_t last_err;
     uint32_t bad_payload;
     uint32_t wrong_cpu;
+    uint32_t dup;
     uint32_t if_set;
+    uint32_t if_lost;
     uint32_t bad_csd;
+    uint32_t bad_wait;
+    uint32_t bad_ran;
     uint32_t bad_calls;
 } round_result_t;
+
+typedef struct {
+    uint32_t entered;
+    uint32_t release;
+    uint32_t done;
+    uint64_t hold_cycles;
+    csd_t csd;
+} gate_t;
 
 static cpu_stat_t stats[MAX_SUPPORTED_CPUS];
 static cmd_t cmd;
@@ -153,26 +166,42 @@ static uint32_t n_active;
 static uint64_t tsc_per_ms;
 static bool soak_quiet;
 
+static gate_t gate;
+static payload_t api_p;
+static csd_t api_csd;
+static csd_t batch_csd[BATCH_LEN];
+static uint32_t order_log[BATCH_LEN];
+static uint32_t order_n;
+
 static const round_cfg_t plan[] = {
-    /* name              mode      target        kind        iters  jitter  fault  hold_us */
-    { "a2o bsp tight",   MODE_A2O, TGT_BSP,      CALL_SYNC,  20000, 0,      0,     0   },
-    { "a2o ap tight",    MODE_A2O, TGT_AP_FIRST, CALL_SYNC,  20000, 0,      0,     0   },
-    { "a2o ap jitter",   MODE_A2O, TGT_AP_LAST,  CALL_SYNC,  20000, 0x3FF,  0,     0   },
-    { "a2o ap hold",     MODE_A2O, TGT_AP_FIRST, CALL_SYNC,  5000,  0,      0,     300 },
-    { "a2o bsp hold",    MODE_A2O, TGT_BSP,      CALL_SYNC,  5000,  0,      0,     300 },
-    { "a2a tight",       MODE_A2A, TGT_BSP,      CALL_SYNC,  20000, 0,      0,     0   },
-    { "a2a jitter",      MODE_A2A, TGT_BSP,      CALL_SYNC,  20000, 0x3FF,  0,     0   },
-    { "a2o fault",       MODE_A2O, TGT_AP_FIRST, CALL_SYNC,  5000,  0,      6,     0   },
-    { "a2a fault+jit",   MODE_A2A, TGT_BSP,      CALL_SYNC,  5000,  0x3F,   6,     0   },
-    { "a2o bsp async",   MODE_A2O, TGT_BSP,      CALL_ASYNC, 20000, 0,      0,     0   },
-    { "a2o ap async",    MODE_A2O, TGT_AP_FIRST, CALL_ASYNC, 20000, 0,      0,     0   },
-    { "a2o async jit",   MODE_A2O, TGT_AP_LAST,  CALL_ASYNC, 20000, 0x3FF,  0,     0   },
-    { "a2o async hold",  MODE_A2O, TGT_AP_FIRST, CALL_ASYNC, 5000,  0,      0,     300 },
-    { "a2a async",       MODE_A2A, TGT_BSP,      CALL_ASYNC, 20000, 0,      0,     0   },
-    { "a2a async jit",   MODE_A2A, TGT_BSP,      CALL_ASYNC, 20000, 0x3FF,  0,     0   },
-    { "a2o async fault", MODE_A2O, TGT_AP_FIRST, CALL_ASYNC, 5000,  0,      6,     0   },
-    { "a2o mix hold",    MODE_A2O, TGT_BSP,      CALL_MIX,   5000,  0,      0,     300 },
-    { "a2a mix fl+jit",  MODE_A2A, TGT_BSP,      CALL_MIX,   5000,  0x3F,   6,     0   },
+    /* name              mode      target        kind          iters  jitter  fault  hold_us */
+    { "a2o bsp tight",   MODE_A2O, TGT_BSP,      CALL_SYNC,    20000, 0,      0,     0   },
+    { "a2o ap tight",    MODE_A2O, TGT_AP_FIRST, CALL_SYNC,    20000, 0,      0,     0   },
+    { "a2o ap jitter",   MODE_A2O, TGT_AP_LAST,  CALL_SYNC,    20000, 0x3FF,  0,     0   },
+    { "a2o ap hold",     MODE_A2O, TGT_AP_FIRST, CALL_SYNC,    5000,  0,      0,     300 },
+    { "a2o bsp hold",    MODE_A2O, TGT_BSP,      CALL_SYNC,    5000,  0,      0,     300 },
+    { "a2a tight",       MODE_A2A, TGT_BSP,      CALL_SYNC,    20000, 0,      0,     0   },
+    { "a2a jitter",      MODE_A2A, TGT_BSP,      CALL_SYNC,    20000, 0x3FF,  0,     0   },
+    { "a2o fault",       MODE_A2O, TGT_AP_FIRST, CALL_SYNC,    5000,  0,      6,     0   },
+    { "a2a fault+jit",   MODE_A2A, TGT_BSP,      CALL_SYNC,    5000,  0x3F,   6,     0   },
+    { "a2o bsp async",   MODE_A2O, TGT_BSP,      CALL_ASYNC,   20000, 0,      0,     0   },
+    { "a2o ap async",    MODE_A2O, TGT_AP_FIRST, CALL_ASYNC,   20000, 0,      0,     0   },
+    { "a2o async jit",   MODE_A2O, TGT_AP_LAST,  CALL_ASYNC,   20000, 0x3FF,  0,     0   },
+    { "a2o async hold",  MODE_A2O, TGT_AP_FIRST, CALL_ASYNC,   5000,  0,      0,     300 },
+    { "a2a async",       MODE_A2A, TGT_BSP,      CALL_ASYNC,   20000, 0,      0,     0   },
+    { "a2a async jit",   MODE_A2A, TGT_BSP,      CALL_ASYNC,   20000, 0x3FF,  0,     0   },
+    { "a2o async fault", MODE_A2O, TGT_AP_FIRST, CALL_ASYNC,   5000,  0,      6,     0   },
+    { "a2a chain",       MODE_A2A, TGT_BSP,      CALL_CHAIN,   10000, 0,      0,     0   },
+    { "a2a chain fl+j",  MODE_A2A, TGT_BSP,      CALL_CHAIN,   5000,  0x3F,   6,     0   },
+    { "a2o many",        MODE_A2O, TGT_AP_FIRST, CALL_MANY,    5000,  0,      0,     0   },
+    { "a2a many",        MODE_A2A, TGT_BSP,      CALL_MANY,    5000,  0,      0,     0   },
+    { "a2a many-nw",     MODE_A2A, TGT_BSP,      CALL_MANY_NW, 5000,  0,      0,     0   },
+    { "a2o many-nw hld", MODE_A2O, TGT_BSP,      CALL_MANY_NW, 2000,  0,      0,     300 },
+    { "a2a many fl+j",   MODE_A2A, TGT_BSP,      CALL_MANY_NW, 2000,  0x3F,   6,     0   },
+    { "a2a each",        MODE_A2A, TGT_BSP,      CALL_EACH,    5000,  0,      0,     0   },
+    { "a2a each-nw",     MODE_A2A, TGT_BSP,      CALL_EACH_NW, 5000,  0x3F,   0,     0   },
+    { "a2o mix hold",    MODE_A2O, TGT_BSP,      CALL_MIX,     5000,  0,      0,     300 },
+    { "a2a mix fl+jit",  MODE_A2A, TGT_BSP,      CALL_MIX,     5000,  0x3F,   6,     0   },
 };
 
 static uint32_t clamp_u32(uint64_t v) {
@@ -200,61 +229,85 @@ static void poison_payload(payload_t* p) {
     vp->dst = 0xFFFFFFFFU;
 }
 
+static void payload_init(payload_t* p, uint32_t src, uint32_t dst, uint64_t seq) {
+    *p = (payload_t){
+        .src = src,
+        .dst = dst,
+        .seq = seq,
+        .pending = 1
+    };
+    p->check = payload_check(p);
+}
+
 static void spin_until(uint64_t tsc) {
     while(rdtsc() < tsc) __builtin_ia32_pause();
 }
 
-/*
- * Runs in IPI handler context on the destination (IF=0 as well on a self-call).
- * Same function for sync and async: for async it runs after CSD_BUSY was released.
- */
+static bool wait_u32(const uint32_t* v, uint32_t want) {
+    uint64_t deadline = timeout_ms(2000);
+    while(__atomic_load_n(v, __ATOMIC_ACQUIRE) != want) {
+        if(rdtsc() >= deadline) return false;
+        __builtin_ia32_pause();
+    }
+    return true;
+}
+
 static void test_fn(void* arg) {
-    const volatile payload_t* p = arg;
+    payload_t* p = arg;
+    const volatile payload_t* vp = p;
     uint32_t me = get_percpu()->cpu_id;
     cpu_stat_t* st = &stats[me];
     if(read_rflags() & RFLAGS_IF) st->if_set++;
-    if(p->check != payload_check(p)) st->bad_payload++;
-    if(p->dst != me) st->wrong_cpu++;
-    if(p->src < MAX_SUPPORTED_CPUS) {
-        st->rx[p->src]++;
+    bool sane = (vp->check == payload_check(vp)) && (vp->src < MAX_SUPPORTED_CPUS);
+    if(sane) {
+        st->rx[vp->src]++;
     } else st->bad_payload++;
-}
-
-/* Async callback: test_fn + completion signal. `done` must stay the very last access to p. */
-static void test_fn_async(void* arg) {
-    payload_t* p = arg;
-    test_fn(p);
-    p->t_done = rdtsc();
-    __atomic_store_n(&p->done, 1, __ATOMIC_RELEASE);
-}
-
-/*
- * Waits until the async call in `s` has run (if there is one), then checks and
- * poisons everything it left on the stack. After this the slot can be reused.
- */
-static void async_reap(cpu_stat_t* st, async_slot_t* s) {
-    if(!s->inflight) return;
-    if(!__atomic_load_n(&s->p.done, __ATOMIC_ACQUIRE)) {
-        uint64_t deadline = timeout_ms(5000);
-        do {
-            if(rdtsc() >= deadline) {
-                printf("\n@f[IPI-T]: async callback never ran - %u -> %u seq %u\n Flags: %x",
-                       s->p.src, s->p.dst, (uint32_t)s->p.seq, (uint32_t)s->csd.flags);
-                panic("ipi-test: async completion timeout");
-            }
-            __builtin_ia32_pause();
-        } while(!__atomic_load_n(&s->p.done, __ATOMIC_ACQUIRE));
+    if(vp->dst == TARGET_ALL) {
+        if(!cpumask_test_cpu(me, &p->want)) st->wrong_cpu++;
+        uint64_t bit = 1ULL << (me % 64);
+        if(__atomic_fetch_or(&p->ran.bits[me / 64], bit, __ATOMIC_ACQ_REL) & bit) st->dup++;
+    } else if(vp->dst != me) st->wrong_cpu++;
+    if(p->csd != NULL && (__atomic_load_n(&p->csd->flags, __ATOMIC_ACQUIRE) & CSD_BUSY)) st->bad_csd++;
+    if(sane && p->hops != 0) {
+        uint32_t next = active[(me + p->seq + p->hops) % n_active];
+        p->hops--;
+        p->src = me;
+        p->dst = next;
+        p->check = payload_check(p);
+        st->htx[next]++;
+        int ret = ipi_call_async(next, p->csd, test_fn, p);
+        if(ret == 0) return;
+        st->htx[next]--;
+        st->herrs++;
+        st->last_err = ret;
     }
 
+    __atomic_store_n(&p->t_done, rdtsc(), __ATOMIC_RELAXED);
+    __atomic_fetch_sub(&p->pending, 1, __ATOMIC_ACQ_REL);
+}
+
+static void slot_reap(cpu_stat_t* st, call_slot_t* s) {
+    if(!s->inflight) return;
+    uint64_t deadline = timeout_ms(5000);
+    while(__atomic_load_n(&s->p.pending, __ATOMIC_ACQUIRE) != 0) {
+        if(rdtsc() >= deadline) {
+            printf("\n@f[IPI-T]: callback never ran - %u -> %u seq %u\n pending: %u flags: %x",
+                   s->p.src, s->p.dst, (uint32_t)s->p.seq, s->p.pending, (uint32_t)s->csd.flags);
+            panic("ipi-test: completion timeout");
+        }
+        __builtin_ia32_pause();
+    }
     uint64_t dt = 0;
     if(s->p.t_done > s->t0) dt = s->p.t_done - s->t0;
     st->lat_sum += dt;
     if(dt > st->lat_max) st->lat_max = dt;
 
-    /* done is set after the handler released the csd: BUSY must be low by now */
+    if(s->p.dst == TARGET_ALL) {
+        for(uint32_t i = 0; i < CPUMASK_WORDS; i++) {
+            if(s->p.ran.bits[i] != s->p.want.bits[i]) st->bad_ran++;
+        }
+    }
     if(__atomic_load_n(&s->csd.flags, __ATOMIC_ACQUIRE) & CSD_BUSY) st->bad_csd++;
-
-    /* Poison: a stale or duplicated use of the csd/payload will blow up loudly */
     volatile csd_t* vc = &s->csd;
     vc->next = (csd_t*)0xDEADDEADDEADDEADULL;
     vc->func = (void (*)(void*))0xDEADDEADDEADDEADULL;
@@ -263,9 +316,8 @@ static void async_reap(cpu_stat_t* st, async_slot_t* s) {
     s->inflight = false;
 }
 
-/* A2O target: only serves IPIs, optionally closing and reopening IF to let the queue build up. */
 static void run_target(void) {
-    uint32_t senders = cmd.n_active - 1;
+    uint32_t senders = n_active - 1;
     while(__atomic_load_n(&round_sync.senders_done, __ATOMIC_ACQUIRE) < senders) {
         if(cmd.hold_cycles == 0) {
             __builtin_ia32_pause();
@@ -278,42 +330,101 @@ static void run_target(void) {
     }
 }
 
+static void build_mask(uint32_t me, uint64_t* rng, cpumask_t* mask, cpumask_t* want) {
+    cpumask_zero(mask);
+    for(uint32_t i = 0; i < nr_cpu_ids; i++) {
+        bool pick = (rng_next(rng) & 1) != 0;
+        if(cmd.mode == MODE_A2O && i != me && cpu_is_online(smp_get_percpu(i))) pick = (i == cmd.target);
+        if(pick) __cpumask_set_cpu(i, mask);
+    }
+    for(uint32_t i = 0; i < n_active; i++) {
+        if(active[i] != me && cpumask_test_cpu(active[i], mask)) __cpumask_set_cpu(active[i], want);
+    }
+}
+
+static void do_call(uint32_t me, uint64_t* rng, call_kind kind, uint32_t dst, call_slot_t* slot, uint64_t seq) {
+    cpu_stat_t* st = &stats[me];
+    payload_t* p = &slot->p;
+    bool multi = (kind >= CALL_MANY);
+    cpumask_t mask;
+    payload_init(p, me, multi ? TARGET_ALL : dst, seq);
+    if(kind == CALL_ASYNC || kind == CALL_CHAIN) p->csd = &slot->csd;
+    if(kind == CALL_CHAIN) p->hops = (uint32_t)(rng_next(rng) % (CHAIN_HOPS + 1));
+    if(kind == CALL_MANY || kind == CALL_MANY_NW) build_mask(me, rng, &mask, &p->want);
+    if(kind == CALL_EACH || kind == CALL_EACH_NW) cpumask_copy(&p->want, &cpu_online_mask);
+    if(multi) {
+        p->pending = 0;
+        for(uint32_t i = 0; i < n_active; i++) {
+            if(cpumask_test_cpu(active[i], &p->want)) p->pending++;
+        }
+    }
+    int ret = 0;
+    slot->t0 = rdtsc();
+    slot->inflight = true;
+    st->calls++;
+    st->kinds[kind]++;
+    if(multi) {
+        for(uint32_t i = 0; i < n_active; i++) {
+            if(cpumask_test_cpu(active[i], &p->want)) st->tx[active[i]]++;
+        }
+    }
+
+    switch(kind) {
+        case CALL_SYNC: {
+            ret = ipi_call(dst, test_fn, p);
+            break;
+        }
+        case CALL_MANY:
+        case CALL_MANY_NW: {
+            ipi_call_many(&mask, test_fn, p, kind == CALL_MANY);
+            break;
+        }
+        case CALL_EACH:
+        case CALL_EACH_NW: {
+            ipi_on_each_cpu(test_fn, p, kind == CALL_EACH);
+            break;
+        }
+        default: {
+            ret = ipi_call_async(dst, &slot->csd, test_fn, p);
+            break;
+        }
+    }
+    if(!(read_rflags() & RFLAGS_IF)) {
+        st->if_lost++;
+        __asm__ volatile("sti");
+    }
+    if(ret != 0) {
+        st->errs++;
+        st->last_err = ret;
+        slot->inflight = false;
+        return;
+    }
+    if(!multi) st->tx[dst]++;
+
+    if(kind == CALL_SYNC || kind == CALL_MANY || kind == CALL_EACH) {
+        if(__atomic_load_n(&p->pending, __ATOMIC_ACQUIRE) != 0) st->bad_wait++;
+        slot_reap(st, slot);
+    }
+}
+
 static void run_sender(uint32_t me, uint64_t rng) {
     cpu_stat_t* st = &stats[me];
-    uint32_t n = cmd.n_active;
-
-    /* Every third CPU gets no jitter, the others a different (smaller) one each */
     uint32_t jmask = 0;
     if(me % 3 != 0) jmask = cmd.jitter_mask >> (me % 4);
-
-    /* csd + payload of the async calls in flight: on this CPU's stack, like a real caller */
-    async_slot_t slots[ASYNC_DEPTH];
+    call_slot_t slots[ASYNC_DEPTH];
     for(uint32_t s = 0; s < ASYNC_DEPTH; s++) {
         slots[s].csd = (csd_t)CSD_INIT;
         slots[s].inflight = false;
     }
-
     for(uint32_t i = 0; i < cmd.iters; i++) {
         uint32_t dst = cmd.target;
-        if(cmd.mode == MODE_A2A) dst = cmd.active[rng_next(&rng) % n];
+        if(cmd.mode == MODE_A2A) dst = active[rng_next(&rng) % n_active];
 
-        bool use_async = (cmd.kind == CALL_ASYNC);
-        if(cmd.kind == CALL_MIX) use_async = (rng_next(&rng) & 1) != 0;
+        call_kind kind = cmd.kind;
+        if(kind == CALL_MIX) kind = (call_kind)(rng_next(&rng) % KIND_COUNT);
 
-        async_slot_t* slot = &slots[i % ASYNC_DEPTH];
-        payload_t local;
-        payload_t* p = &local;
-        if(use_async) {
-            /* the slot's previous call must be over before its csd/payload are rewritten */
-            async_reap(st, slot);
-            p = &slot->p;
-        }
-        *p = (payload_t){
-            .src = me,
-            .dst = dst,
-            .seq = i
-        };
-        p->check = payload_check(p);
+        call_slot_t* slot = &slots[i % ASYNC_DEPTH];
+        slot_reap(st, slot);
 
         for(uint64_t k = rng_next(&rng) & jmask; k != 0; k--) {
             __builtin_ia32_pause();
@@ -322,41 +433,10 @@ static void run_sender(uint32_t me, uint64_t rng) {
             lapic_fault_budget[me] = (uint8_t)(rng_next(&rng) % (cmd.fault_max + 1));
         }
 
-        if(use_async) {
-            /* No wait here: the call returns as soon as the csd is queued (or run, on a self-call) */
-            slot->t0 = rdtsc();
-            int ret = ipi_call_async(dst, &slot->csd, test_fn_async, p);
-
-            st->calls++;
-            st->async_calls++;
-            if(ret != 0) {
-                /* Not queued, so no callback will ever set done: the slot stays free */
-                st->errs++;
-                st->last_err = ret;
-            } else {
-                st->tx[dst]++;
-                slot->inflight = true;
-            }
-        } else {
-            uint64_t t0 = rdtsc();
-            int ret = ipi_call(dst, test_fn, p);
-            uint64_t dt = rdtsc() - t0;
-
-            /* Poison: a late or duplicated execution will see a bad checksum */
-            poison_payload(p);
-
-            st->calls++;
-            st->lat_sum += dt;
-            if(dt > st->lat_max) st->lat_max = dt;
-            if(ret != 0) {
-                st->errs++;
-                st->last_err = ret;
-            } else st->tx[dst]++;
-        }
+        do_call(me, &rng, kind, dst, slot, i);
     }
-    /* The stack frame (csd included) must not die while a call is still queued */
     for(uint32_t s = 0; s < ASYNC_DEPTH; s++) {
-        async_reap(st, &slots[s]);
+        slot_reap(st, &slots[s]);
     }
     lapic_fault_budget[me] = 0;
 }
@@ -380,7 +460,6 @@ static void do_round(uint32_t me) {
     __atomic_store_n(&stats[me].done_gen, gen, __ATOMIC_RELEASE);
 }
 
-/* Called from ap_main's idle loop. */
 void ipi_test_ap_poll(percpu_t* cpu) {
     uint32_t gen = __atomic_load_n(&cmd.gen, __ATOMIC_ACQUIRE);
     if(gen == last_gen[cpu->cpu_id]) return;
@@ -403,27 +482,25 @@ static uint32_t pick_target(const round_cfg_t* c) {
     }
 }
 
-static void start_round(const round_cfg_t* c, uint32_t target, uint32_t gen) {
+static void reset_stats(void) {
     for(uint32_t i = 0; i < n_active; i++) {
         memset(&stats[active[i]], 0, sizeof(cpu_stat_t));
         ipi_stats_reset(active[i]);
         lapic_fault_budget[active[i]] = 0;
     }
-    __atomic_store_n(&round_sync.senders_done, 0, __ATOMIC_RELAXED);
+}
 
+static void start_round(const round_cfg_t* c, uint32_t target, uint32_t gen) {
+    reset_stats();
+    __atomic_store_n(&round_sync.senders_done, 0, __ATOMIC_RELAXED);
     cmd.mode = c->mode;
     cmd.kind = c->kind;
     cmd.target = target;
     cmd.iters = c->iters;
     cmd.jitter_mask = c->jitter_mask;
-    /* ipi_enqueue tries 7 times: more than 6 injected failures per call would panic */
     cmd.fault_max = (c->fault_max > 6) ? 6 : c->fault_max;
     cmd.hold_cycles = tsc_per_ms * c->hold_us / 1000;
     cmd.open_cycles = tsc_per_ms * 50 / 1000;
-    cmd.n_active = n_active;
-    for(uint32_t i = 0; i < n_active; i++) {
-        cmd.active[i] = active[i];
-    }
     cmd.start_tsc = timeout_ms(20);
     __atomic_store_n(&cmd.gen, gen, __ATOMIC_RELEASE);
 }
@@ -449,25 +526,28 @@ static bool wait_round_done(uint32_t idx, const round_cfg_t* c, uint32_t gen) {
     }
 }
 
-static void verify_round(const round_cfg_t* c, uint32_t target, round_result_t* r) {
+static void collect_result(round_result_t* r) {
     uint32_t shown = 0;
     memset(r, 0, sizeof(round_result_t));
     for(uint32_t si = 0; si < n_active; si++) {
         uint32_t s = active[si];
         cpu_stat_t* st = &stats[s];
-        bool is_target = (c->mode == MODE_A2O) && (s == target);
-        uint32_t expected = is_target ? 0 : c->iters;
 
-        if(st->calls != expected) r->bad_calls++;
         r->total_calls += st->calls;
-        r->async_calls += st->async_calls;
+        for(uint32_t k = 0; k < KIND_COUNT; k++) {
+            r->kinds[k] += st->kinds[k];
+        }
         r->lat_sum += st->lat_sum;
-        r->errs += st->errs;
-        if(st->errs != 0) r->last_err = st->last_err;
+        r->errs += st->errs + st->herrs;
+        if(st->errs + st->herrs != 0) r->last_err = st->last_err;
         r->bad_payload += st->bad_payload;
         r->wrong_cpu += st->wrong_cpu;
+        r->dup += st->dup;
         r->if_set += st->if_set;
+        r->if_lost += st->if_lost;
         r->bad_csd += st->bad_csd;
+        r->bad_wait += st->bad_wait;
+        r->bad_ran += st->bad_ran;
         if(st->lat_max > r->lat_max) {
             r->lat_max = st->lat_max;
             r->lat_cpu = s;
@@ -475,7 +555,7 @@ static void verify_round(const round_cfg_t* c, uint32_t target, round_result_t* 
 
         for(uint32_t di = 0; di < n_active; di++) {
             uint32_t d = active[di];
-            uint32_t tx = st->tx[d];
+            uint32_t tx = st->tx[d] + st->htx[d];
             uint32_t rx = stats[d].rx[s];
             if(tx != rx) {
                 r->mismatches++;
@@ -487,6 +567,17 @@ static void verify_round(const round_cfg_t* c, uint32_t target, round_result_t* 
             if(s != d) r->remote += tx;
         }
     }
+}
+
+static bool result_clean(const round_result_t* r) {
+    return (r->mismatches == 0) && (r->errs == 0) && (r->bad_payload == 0) && (r->wrong_cpu == 0)
+           && (r->dup == 0) && (r->if_lost == 0) && (r->bad_csd == 0) && (r->bad_wait == 0) && (r->bad_ran == 0);
+}
+
+static void report_errors(const round_result_t* r) {
+    printf("\n@f   FAIL:@t mism=%u errs=%u (last -%u) bad_payload=%u bad_csd=%u wrong_cpu=%u badcalls=%u",
+           r->mismatches, r->errs, (uint32_t)(-r->last_err), r->bad_payload, r->bad_csd, r->wrong_cpu, r->bad_calls);
+    printf("\n   dup=%u if_lost=%u bad_wait=%u bad_ran=%u", r->dup, r->if_lost, r->bad_wait, r->bad_ran);
 }
 
 static void collect_ipi_stats(ipi_stats_t* t) {
@@ -514,17 +605,15 @@ static void report_round(uint32_t idx, const round_cfg_t* c, uint32_t target,
         printf(" tgt=%u", target);
     } else printf(" tgt=all");
     printf(" %s it=%u jit=%x flt=%u hold=%uus", kind_str[c->kind], c->iters, c->jitter_mask, cmd.fault_max, c->hold_us);
-    printf("\n   calls=%u async=%u remote=%u irq_runs=%u (empty %u) ipis_sent=%u maxbatch=%u calls/irq x100=%u",
-           clamp_u32(r->total_calls), clamp_u32(r->async_calls), clamp_u32(r->remote), clamp_u32(t->irq_runs),
+    printf("\n   calls=%u remote=%u irq_runs=%u (empty %u) ipis_sent=%u maxbatch=%u calls/irq x100=%u",
+           clamp_u32(r->total_calls), clamp_u32(r->remote), clamp_u32(t->irq_runs),
            clamp_u32(t->empty_runs), clamp_u32(t->ipis_sent), clamp_u32(t->batch_max), calls_per_irq);
-    /* sync: call -> return; async: submit -> callback finished */
     printf("\n   lat avg=%u max=%u cycles (cpu %u)", lat_avg, clamp_u32(r->lat_max), r->lat_cpu);
 
     if(ok) {
         printf("\n@s   PASS");
     } else {
-        printf("\n@f   FAIL:@t mism=%u errs=%u (last -%u) bad_payload=%u bad_csd=%u wrong_cpu=%u badcalls=%u",
-               r->mismatches, r->errs, (uint32_t)(-r->last_err), r->bad_payload, r->bad_csd, r->wrong_cpu, r->bad_calls);
+        report_errors(r);
         printf("\n   batch_total=%u remote=%u irq<=sent:%u",
                clamp_u32(t->batch_total), clamp_u32(r->remote), (uint32_t)(t->irq_runs <= t->ipis_sent));
     }
@@ -544,83 +633,369 @@ static bool run_round(uint32_t idx, const round_cfg_t* c) {
 
     round_result_t res;
     ipi_stats_t t;
-    verify_round(c, target, &res);
+    collect_result(&res);
     collect_ipi_stats(&t);
+    for(uint32_t i = 0; i < n_active; i++) {
+        bool is_target = (c->mode == MODE_A2O) && (active[i] == target);
+        if(stats[active[i]].calls != (is_target ? 0 : c->iters)) res.bad_calls++;
+    }
 
-    /* every remote csd goes through the handler exactly once; a run needs at least one IPI */
     bool stats_ok = (t.batch_total == res.remote) && (t.irq_runs <= t.ipis_sent);
-
-    /* the round must really have used the call kind the plan asks for */
     bool kind_ok = true;
-    if(c->kind == CALL_SYNC) kind_ok = (res.async_calls == 0);
-    if(c->kind == CALL_ASYNC) kind_ok = (res.async_calls == res.total_calls);
-    if(c->kind == CALL_MIX) kind_ok = (res.async_calls != 0) && (res.async_calls != res.total_calls);
+    for(uint32_t k = 0; k < KIND_COUNT; k++) {
+        if(c->kind == CALL_MIX) {
+            if(res.kinds[k] == 0) kind_ok = false;
+        } else if(res.kinds[k] != ((k == c->kind) ? res.total_calls : 0)) kind_ok = false;
+    }
 
-    bool ok = stats_ok && kind_ok && (res.mismatches == 0) && (res.errs == 0) && (res.bad_payload == 0)
-              && (res.bad_csd == 0) && (res.wrong_cpu == 0) && (res.bad_calls == 0);
-
+    bool ok = stats_ok && kind_ok && result_clean(&res) && (res.bad_calls == 0);
     if(!ok || !soak_quiet) report_round(idx, c, target, &res, &t, ok);
     return ok;
 }
 
-static bool test_enodev(void) {
-    uint32_t checked = 0;
-    uint32_t bad = 0;
-    payload_t p = {
-        .src = 0,
-        .dst = 0,
-        .seq = 0
-    };
+static void expect(bool cond, const char* what, uint32_t* bad) {
+    if(cond) return;
+    printf("\n@f[IPI-T] API: %s", what);
+    (*bad)++;
+}
+
+static void block_fn(void* arg) {
+    gate_t* g = arg;
+    __atomic_store_n(&g->entered, 1, __ATOMIC_RELEASE);
+    uint64_t deadline = rdtsc() + g->hold_cycles;
+    while(!__atomic_load_n(&g->release, __ATOMIC_ACQUIRE) && rdtsc() < deadline) {
+        __builtin_ia32_pause();
+    }
+    __atomic_store_n(&g->done, 1, __ATOMIC_RELEASE);
+}
+
+static void gate_close(uint32_t cpu, uint32_t ms, uint32_t* bad) {
+    gate.entered = 0;
+    gate.release = 0;
+    gate.done = 0;
+    gate.hold_cycles = tsc_per_ms * ms;
+    expect(ipi_call_async(cpu, &gate.csd, block_fn, &gate) == 0, "gate not queued", bad);
+    expect(wait_u32(&gate.entered, 1), "gate never entered", bad);
+}
+
+static void gate_open(void) {
+    __atomic_store_n(&gate.release, 1, __ATOMIC_RELEASE);
+}
+
+static void order_fn(void* arg) {
+    uint32_t n = __atomic_load_n(&order_n, __ATOMIC_RELAXED);
+    if(n < BATCH_LEN) order_log[n] = (uint32_t)(uintptr_t)arg;
+    __atomic_store_n(&order_n, n + 1, __ATOMIC_RELEASE);
+}
+
+static void order_reset(void) {
+    memset(order_log, 0xFF, sizeof(order_log));
+    __atomic_store_n(&order_n, 0, __ATOMIC_RELEASE);
+}
+
+static bool order_is_fifo(uint32_t n) {
+    for(uint32_t i = 0; i < n; i++) {
+        if(order_log[i] != i) return false;
+    }
+    return true;
+}
+
+static void api_multi(uint32_t me, const cpumask_t* want) {
+    payload_init(&api_p, me, TARGET_ALL, 0);
+    cpumask_copy(&api_p.want, want);
+    api_p.pending = 0;
+    for(uint32_t i = 0; i < n_active; i++) {
+        if(cpumask_test_cpu(active[i], want)) api_p.pending++;
+    }
+}
+
+static void test_nobody(uint32_t me, uint32_t* bad) {
+    cpumask_t offline;
+    cpumask_zero(&offline);
+    payload_init(&api_p, me, me, 0);
     for(uint32_t i = 0; i < nr_cpu_ids; i++) {
         if(cpu_is_online(smp_get_percpu(i))) continue;
+        __cpumask_set_cpu(i, &offline);
         csd_t csd = CSD_INIT;
-        int ret = ipi_call(i, test_fn, &p);
-        int aret = ipi_call_async(i, &csd, test_fn_async, &p);
-        checked++;
-        /* a refused async call must leave the csd untouched */
-        if(ret != -ENODEV || aret != -ENODEV || csd.flags != 0) bad++;
+        expect(ipi_call(i, test_fn, &api_p) == -ENODEV, "offline sync: no -ENODEV", bad);
+        expect(ipi_call_async(i, &csd, test_fn, &api_p) == -ENODEV, "offline async: no -ENODEV", bad);
+        expect(csd.flags == 0 && csd.func == NULL, "offline async: csd touched", bad);
     }
-    if(bad != 0) {
-        printf("\n@f[IPI-T] ENODEV: %u/%u offline ids did not return -ENODEV (sync+async)", bad, checked);
-    } else printf("\n@s[IPI-T] ENODEV: %u offline ids ok (sync+async)", checked);
-    return bad == 0;
+
+    ipi_stats_t before, after;
+    collect_ipi_stats(&before);
+    cpumask_t empty, self;
+    cpumask_zero(&empty);
+    cpumask_zero(&self);
+    __cpumask_set_cpu(me, &self);
+    ipi_call_many(&offline, test_fn, &api_p, true);
+    ipi_call_many(&empty, test_fn, &api_p, true);
+    ipi_call_many(&self, test_fn, &api_p, true);
+    ipi_call_many(&self, test_fn, &api_p, false);
+    collect_ipi_stats(&after);
+    expect(api_p.pending == 1, "empty/self/offline mask ran a callback", bad);
+    expect(after.ipis_sent == before.ipis_sent, "empty/self/offline mask sent an IPI", bad);
 }
 
-/*
- * Async contract points the soak rounds cannot hit deterministically.
- * -EBUSY: after a successful call the csd is BUSY only until the handler picks it up,
- * so a race to see -EBUSY is timing dependent; here BUSY is forced by hand.
- */
-static bool test_async_api(void) {
+static void test_self(uint32_t me, uint32_t* bad) {
+    payload_init(&api_p, me, me, 0);
+    expect(ipi_call(me, test_fn, &api_p) == 0 && api_p.pending == 0, "self sync not run", bad);
+    expect(read_rflags() & RFLAGS_IF, "self sync lost IF", bad);
+
+    api_csd = (csd_t)CSD_INIT;
+    payload_init(&api_p, me, me, 0);
+    api_p.csd = &api_csd;
+    expect(ipi_call_async(me, &api_csd, test_fn, &api_p) == 0 && api_p.pending == 0, "self async not run", bad);
+    expect(api_csd.flags == 0 && api_csd.func == NULL, "self async: csd written", bad);
+    expect(read_rflags() & RFLAGS_IF, "self async lost IF", bad);
+
+    payload_init(&api_p, me, me, 0);
+    __asm__ volatile("cli");
+    int ret = ipi_call_async(me, &api_csd, test_fn, &api_p);
+    bool if_on = (read_rflags() & RFLAGS_IF) != 0;
+    __asm__ volatile("sti");
+    expect(ret == 0 && api_p.pending == 0 && !if_on, "self async with IF=0", bad);
+
+    for(uint32_t i = 0; i < 2; i++) {
+        csd_t busy = CSD_INIT;
+        busy.flags = CSD_BUSY;
+        payload_init(&api_p, me, active[i], 0);
+        ret = ipi_call_async(active[i], &busy, test_fn, &api_p);
+        expect(ret == -EBUSY && api_p.pending == 1, "busy csd: no -EBUSY", bad);
+        expect(busy.flags == CSD_BUSY && busy.next == NULL && busy.func == NULL && busy.arg == NULL,
+               "busy csd touched", bad);
+    }
+
+    uint32_t t = active[1];
+    payload_init(&api_p, me, t, 0);
+    api_p.csd = &api_csd;
+    __asm__ volatile("cli");
+    ret = ipi_call_async(t, &api_csd, test_fn, &api_p);
+    if_on = (read_rflags() & RFLAGS_IF) != 0;
+    __asm__ volatile("sti");
+    expect(ret == 0 && !if_on && wait_u32(&api_p.pending, 0), "remote async with IF=0", bad);
+}
+
+static void test_retry(uint32_t me, uint32_t* bad) {
+    uint32_t t = active[1];
+    cpumask_t one;
+    cpumask_zero(&one);
+    __cpumask_set_cpu(t, &one);
+
+    for(uint32_t k = 0; k < 3; k++) {
+        ipi_stats_t before, after;
+        ipi_stats_get(t, &before);
+        if(k == 2) {
+            api_multi(me, &one);
+        } else payload_init(&api_p, me, t, 0);
+        lapic_fault_budget[me] = 6;
+        if(k == 0) {
+            expect(ipi_call(t, test_fn, &api_p) == 0, "retry: sync failed", bad);
+        } else if(k == 1) {
+            expect(ipi_call_async(t, &api_csd, test_fn, &api_p) == 0, "retry: async failed", bad);
+        } else ipi_call_many(&one, test_fn, &api_p, true);
+        expect(lapic_fault_budget[me] == 0, "retry: injected failures not consumed", bad);
+        expect(wait_u32(&api_p.pending, 0), "retry: callback never ran", bad);
+        ipi_stats_get(t, &after);
+        expect(after.ipis_sent == before.ipis_sent + 1, "retry: ipis_sent", bad);
+        lapic_fault_budget[me] = 0;
+    }
+}
+
+static void test_spurious(uint32_t* bad) {
+    uint32_t t = active[1];
+    ipi_stats_t before, after;
+    ipi_stats_get(t, &before);
+    int ret = lapic_send_ipi(IPI_TARGET_ONE, smp_get_percpu(t)->apic_id, IPI_MODE_FIXED, VEC_IPI_CALL);
+    expect(ret == 0, "spurious: IPI not sent", bad);
+    uint64_t deadline = timeout_ms(1000);
+    do {
+        __builtin_ia32_pause();
+        ipi_stats_get(t, &after);
+    } while(after.empty_runs == before.empty_runs && rdtsc() < deadline);
+    expect(after.empty_runs > before.empty_runs, "spurious: empty run not seen", bad);
+}
+
+static void test_batch(uint32_t* bad) {
+    uint32_t t = active[1];
+    ipi_stats_t before, after;
+    order_reset();
+    gate_close(t, 1000, bad);
+    ipi_stats_get(t, &before);
+    for(uint32_t i = 0; i < BATCH_LEN; i++) {
+        batch_csd[i] = (csd_t)CSD_INIT;
+        expect(ipi_call_async(t, &batch_csd[i], order_fn, (void*)(uintptr_t)i) == 0, "batch: not queued", bad);
+    }
+    expect(ipi_call_async(t, &batch_csd[0], order_fn, NULL) == -EBUSY, "batch: queued csd not busy", bad);
+    expect(!__atomic_load_n(&gate.done, __ATOMIC_ACQUIRE), "batch: async call waited", bad);
+    gate_open();
+    expect(wait_u32(&order_n, BATCH_LEN), "batch: callbacks missing", bad);
+    ipi_stats_get(t, &after);
+    expect(order_is_fifo(BATCH_LEN), "batch: not FIFO", bad);
+    expect(after.ipis_sent == before.ipis_sent + 1, "batch: expected a single IPI", bad);
+    expect(after.irq_runs == before.irq_runs + 1, "batch: expected a single handler run", bad);
+    expect(after.batch_total == before.batch_total + BATCH_LEN, "batch: batch_total", bad);
+    expect(after.batch_max >= BATCH_LEN, "batch: batch_max", bad);
+}
+
+static void test_many(uint32_t me, uint32_t* bad) {
+    uint32_t t = active[1];
+    cpumask_t one;
+    cpumask_zero(&one);
+    __cpumask_set_cpu(t, &one);
+
+    order_reset();
+    gate_close(t, 1000, bad);
+    ipi_call_many(&one, order_fn, (void*)0, false);
+    expect(!__atomic_load_n(&gate.done, __ATOMIC_ACQUIRE) && order_n == 0, "many-nw waited", bad);
+    gate_open();
+    expect(wait_u32(&order_n, 1), "many-nw: callback missing", bad);
+
+    order_reset();
+    gate_close(t, 2, bad);
+    ipi_call_many(&one, order_fn, (void*)0, false);
+    ipi_call_many(&one, order_fn, (void*)1, false);
+    expect(__atomic_load_n(&gate.done, __ATOMIC_ACQUIRE), "csd_lock did not wait", bad);
+    expect(wait_u32(&order_n, 2) && order_is_fifo(2), "csd_lock: callbacks lost or reordered", bad);
+
+    order_reset();
+    gate_close(t, 2, bad);
+    api_csd = (csd_t)CSD_INIT;
+    expect(ipi_call_async(t, &api_csd, order_fn, (void*)0) == 0, "mixed batch: not queued", bad);
+    ipi_call_many(&one, order_fn, (void*)1, true);
+    expect(order_n == 2 && order_is_fifo(2), "mixed batch: wait returned early or reordered", bad);
+
+    cpumask_t all;
+    cpumask_copy(&all, &cpu_online_mask);
+    gate_close(t, 1000, bad);
+    api_multi(me, &all);
+    ipi_on_each_cpu(test_fn, &api_p, false);
+    expect(cpumask_test_cpu(me, &api_p.ran), "each-nw: local call missing", bad);
+    expect(!cpumask_test_cpu(t, &api_p.ran), "each-nw waited", bad);
+    expect(read_rflags() & RFLAGS_IF, "each-nw lost IF", bad);
+    gate_open();
+    expect(wait_u32(&api_p.pending, 0), "each-nw: callbacks missing", bad);
+
+    gate_close(t, 2, bad);
+    api_multi(me, &all);
+    ipi_on_each_cpu(test_fn, &api_p, true);
+    expect(api_p.pending == 0, "each returned before its callbacks", bad);
+    expect(read_rflags() & RFLAGS_IF, "each lost IF", bad);
+}
+
+static void test_partial_ipi(uint32_t me, uint32_t* bad) {
+    if(n_active < 3) return;
+    uint32_t a = active[1];
+    uint32_t b = active[2];
+    cpumask_t two;
+    cpumask_zero(&two);
+    __cpumask_set_cpu(a, &two);
+    __cpumask_set_cpu(b, &two);
+
+    order_reset();
+    gate_close(a, 1000, bad);
+    api_csd = (csd_t)CSD_INIT;
+    expect(ipi_call_async(a, &api_csd, order_fn, (void*)0) == 0, "partial: not queued", bad);
+
+    ipi_stats_t a0, a1, b0, b1;
+    ipi_stats_get(a, &a0);
+    ipi_stats_get(b, &b0);
+    api_multi(me, &two);
+    ipi_call_many(&two, test_fn, &api_p, false);
+    ipi_stats_get(a, &a1);
+    ipi_stats_get(b, &b1);
+    expect(a1.ipis_sent == a0.ipis_sent, "partial: IPI sent to a non-empty queue", bad);
+    expect(b1.ipis_sent == b0.ipis_sent + 1, "partial: no IPI to the empty queue", bad);
+    gate_open();
+    expect(wait_u32(&api_p.pending, 0) && wait_u32(&order_n, 1), "partial: callbacks missing", bad);
+}
+
+static void ask_fn(void* arg) {
+    (void)arg;
+    if(ipi_call_async(active[0], &api_csd, order_fn, (void*)0) != 0) order_fn((void*)1);
+}
+
+static void test_from_handler(uint32_t me, uint32_t* bad) {
+    order_reset();
+    api_csd = (csd_t)CSD_INIT;
+    expect(ipi_call(active[1], ask_fn, NULL) == 0, "reply: sync failed", bad);
+    expect(wait_u32(&order_n, 1) && order_is_fifo(1), "reply from sync callback lost", bad);
+
+    api_csd = (csd_t)CSD_INIT;
+    payload_init(&api_p, me, active[1], 1);
+    api_p.csd = &api_csd;
+    api_p.hops = 4 * n_active;
+    expect(ipi_call_async(active[1], &api_csd, test_fn, &api_p) == 0, "ring: not queued", bad);
+    expect(wait_u32(&api_p.pending, 0) && api_p.hops == 0, "ring: broken", bad);
+    expect(api_csd.flags == 0, "ring: csd left busy", bad);
+}
+
+static bool test_api(void) {
     uint32_t me = get_percpu()->cpu_id;
     uint32_t bad = 0;
+    reset_stats();
+    gate.csd = (csd_t)CSD_INIT;
+    api_csd = (csd_t)CSD_INIT;
 
-    /* self-call: callback already executed when the call returns, csd never touched */
-    payload_t p = {
-        .src = me,
-        .dst = me,
-        .seq = 0
-    };
-    p.check = payload_check(&p);
-    csd_t csd = CSD_INIT;
-    int ret = ipi_call_async(me, &csd, test_fn_async, &p);
-    if(ret != 0 || !__atomic_load_n(&p.done, __ATOMIC_ACQUIRE) || csd.flags != 0) {
-        printf("\n@f[IPI-T] ASYNC self: ret=%d done=%u flags=%x", ret, p.done, (uint32_t)csd.flags);
-        bad++;
+    test_nobody(me, &bad);
+    test_self(me, &bad);
+    test_retry(me, &bad);
+    test_spurious(&bad);
+    test_batch(&bad);
+    test_many(me, &bad);
+    test_partial_ipi(me, &bad);
+    test_from_handler(me, &bad);
+
+    for(uint32_t i = 0; i < n_active; i++) {
+        cpu_stat_t* st = &stats[active[i]];
+        expect(st->bad_payload == 0, "bad payload", &bad);
+        expect(st->wrong_cpu == 0, "wrong cpu", &bad);
+        expect(st->dup == 0, "duplicated callback", &bad);
+        expect(st->bad_csd == 0, "csd busy inside async callback", &bad);
+        expect(st->herrs == 0, "send from callback failed", &bad);
     }
-
-    /* busy csd on a remote target: -EBUSY, nothing written, nothing queued */
-    csd_t busy = CSD_INIT;
-    busy.flags = CSD_BUSY;
-    ret = ipi_call_async(active[1], &busy, test_fn_async, &p);
-    if(ret != -EBUSY || busy.flags != CSD_BUSY || busy.next != NULL || busy.func != NULL || busy.arg != NULL) {
-        printf("\n@f[IPI-T] ASYNC busy: ret=%d flags=%x", ret, (uint32_t)busy.flags);
-        bad++;
-    }
-
-    if(bad == 0) printf("\n@s[IPI-T] ASYNC api: self-call and -EBUSY ok");
+    if(bad == 0 && !soak_quiet) printf("\n@s[IPI-T] API: all deterministic checks ok");
     return bad == 0;
 }
+
+#ifdef IPI_TEST_PANIC
+static void nop_fn(void* arg) {
+    (void)arg;
+}
+
+static void stuck_fn(void* arg) {
+    (void)arg;
+    spin_until(rdtsc() + tsc_per_ms * 7000);
+}
+
+static void test_panic(void) {
+    uint32_t t = active[1];
+    csd_t csd = CSD_INIT;
+    cpumask_t one;
+    cpumask_zero(&one);
+    __cpumask_set_cpu(t, &one);
+    printf("\n@i[IPI-T]: panic case %u, a BUG/panic is expected now", (uint32_t)IPI_TEST_PANIC);
+
+    switch(IPI_TEST_PANIC) {
+        case 1: __asm__ volatile("cli"); ipi_call(t, nop_fn, NULL); break;
+        case 2: ipi_call(nr_cpu_ids, nop_fn, NULL); break;
+        case 3: ipi_call(t, NULL, NULL); break;
+        case 4: ipi_call_async(nr_cpu_ids, &csd, nop_fn, NULL); break;
+        case 5: ipi_call_async(t, NULL, nop_fn, NULL); break;
+        case 6: ipi_call_async(t, &csd, NULL, NULL); break;
+        case 7: __asm__ volatile("cli"); ipi_call_many(&one, nop_fn, NULL, true); break;
+        case 8: ipi_call_many(NULL, nop_fn, NULL, true); break;
+        case 9: ipi_call_many(&one, NULL, NULL, true); break;
+        case 10: __asm__ volatile("cli"); ipi_on_each_cpu(nop_fn, NULL, true); break;
+        case 11: ipi_on_each_cpu(NULL, NULL, true); break;
+        case 12: lapic_fault_budget[get_percpu()->cpu_id] = 7; ipi_call(t, nop_fn, NULL); break;
+        case 13: ipi_call(t, stuck_fn, NULL); break;
+        default: break;
+    }
+    __asm__ volatile("sti");
+    printf("\n@f[IPI-T]: panic case %u did NOT halt", (uint32_t)IPI_TEST_PANIC);
+}
+#endif
 
 bool ipi_selftest(void) {
     n_active = 0;
@@ -634,6 +1009,7 @@ bool ipi_selftest(void) {
         printf("\n@f[IPI-T]: need the BSP (id 0) plus at least one AP");
         return false;
     }
+    if(n_active < 3) printf("\n@i[IPI-T]: partial IPI test needs 3 CPUs, skipped");
 
     /* timeout_ms() returns an absolute TSC deadline */
     tsc_per_ms = (timeout_ms(100) - rdtsc()) / 100;
@@ -642,17 +1018,21 @@ bool ipi_selftest(void) {
         return false;
     }
 
-    bool ok = test_enodev();
-    ok = test_async_api() && ok;
+    #ifdef IPI_TEST_PANIC
+        test_panic();
+        return false;
+    #endif
+
+    bool ok = true;
     soak_quiet = true;
     for(uint32_t pass = 1; ok && pass <= SOAK_PASSES; pass++) {
-        for(uint32_t i = 0; i < PLAN_COUNT; i++) {
-            if(run_round(i, &plan[i])) continue;
-        ok = false;
-            printf("\n@f[IPI-T]: failed in pass %u", pass);
-            break;
+        ok = test_api();
+        for(uint32_t i = 0; ok && i < PLAN_COUNT; i++) {
+            ok = run_round(i, &plan[i]);
         }
-        if(ok && (pass % 5 == 0)) {
+        if(!ok) {
+            printf("\n@f[IPI-T]: failed in pass %u", pass);
+        } else if(pass % 5 == 0) {
             clear_screen();
             printf("\n@s[IPI-T]: soak pass %u/%u ok", pass, SOAK_PASSES);
         }

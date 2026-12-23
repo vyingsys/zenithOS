@@ -155,7 +155,7 @@ static int acpi_start(void) {
 }
 core_initcall(acpi_start);
 
-int early_parse_cpu_nr(uint64_t rsdp_phys) {
+static int early_parse_cpu_nr(uint64_t rsdp_phys) {
     int ret = -EINVAL;
     uint64_t xsdt_addr = 0;
     if(acpi_validate_rsdp(rsdp_phys, &xsdt_addr) < 0) goto out;
@@ -170,4 +170,18 @@ int early_parse_cpu_nr(uint64_t rsdp_phys) {
     out:
         acpi_early = false;
         return ret;
+}
+
+extern uint32_t nr_cpu_ids;
+void early_acpi_parse(uint64_t rsdp_phys) {
+    int n = early_parse_cpu_nr(rsdp_phys);
+    if(n <= 0) {
+        printf("\n@f[ACPI]: Early ACPI Parse failed! Fallback to 1 CPU");
+        n = 1;
+    } else if(n > MAX_SUPPORTED_CPUS) {
+        printf("\n@w[ACPI]: Found %d, but kernel was compiled to support %u - Capping!", n, MAX_SUPPORTED_CPUS);
+        n = MAX_SUPPORTED_CPUS;
+    }
+    nr_cpu_ids = n;
+    printf("\n@s[ACPI]: Early scan: %d CPU(s)", n);
 }

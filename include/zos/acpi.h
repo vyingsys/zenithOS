@@ -64,6 +64,6 @@ typedef struct {
 const acpi_hpet_info_t* acpi_get_hpet_info(void);
 
 /* Early */
-int early_parse_cpu_nr(uint64_t rsdp_phys);
+void early_acpi_parse(uint64_t rsdp_phys);
 
 #endif /* ADVANCED_CONFIGURATION_POWER_INTERFACE_H */

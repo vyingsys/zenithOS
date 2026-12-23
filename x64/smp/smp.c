@@ -160,5 +160,8 @@ int smp_init(void) {
         if(!cpu_is_online(cpu)) printf("@f [%u]", cpu_id);
         cpu_id++;
     }
+    #ifdef IPI_TEST
+        ipi_selftest();
+    #endif
     return 0;
 }

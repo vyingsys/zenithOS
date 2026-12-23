@@ -18,6 +18,8 @@ qemu: all
 	@cp iso/EFI/BOOT/BOOTX64.EFI iso/esp/EFI/BOOT/BOOTX64.EFI
 	@cp iso/kernel.elf iso/esp/kernel.elf
 	@qemu-system-x86_64 \
+		-cpu max,phys-bits=39 \
+		-smp 4 \
 		-machine q35 \
 		-m 4G \
 		-drive if=pflash,format=raw,readonly=on,file=/usr/share/edk2/x64/OVMF_CODE.4m.fd \

@@ -15,9 +15,12 @@
 #include "../paging/fpa/core.h"
 #include <zos/paging/pat.h>
 #include <zos/x64/smp.h>
+#include <zos/cpumask.h>
 #ifdef IPI_TEST
     #include <zos/ipi.h>
 #endif
+
+cpumask_t cpu_online_mask;
 
 uint32_t nr_cpu_ids = 1;
 

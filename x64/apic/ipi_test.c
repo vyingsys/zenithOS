@@ -572,7 +572,7 @@ static bool test_enodev(void) {
         .seq = 0
     };
     for(uint32_t i = 0; i < nr_cpu_ids; i++) {
-        if(__atomic_load_n(&smp_get_percpu(i)->online, __ATOMIC_ACQUIRE) == 1) continue;
+        if(cpu_is_online(smp_get_percpu(i))) continue;
         csd_t csd = CSD_INIT;
         int ret = ipi_call(i, test_fn, &p);
         int aret = ipi_call_async(i, &csd, test_fn_async, &p);
@@ -625,7 +625,7 @@ static bool test_async_api(void) {
 bool ipi_selftest(void) {
     n_active = 0;
     for(uint32_t i = 0; i < nr_cpu_ids; i++) {
-        if(__atomic_load_n(&smp_get_percpu(i)->online, __ATOMIC_ACQUIRE) == 1) {
+        if(cpu_is_online(smp_get_percpu(i))) {
             active[n_active++] = i;
         }
     }

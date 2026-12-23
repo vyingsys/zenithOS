@@ -33,7 +33,7 @@ void kmain(BootInfo* info) {
     bsp->self = bsp;
     bsp->cpu_id = 0;
     bsp->kernel_rsp = (uint64_t)(g_kernel_stack + KERNEL_STACK_SIZE) & ~0xFULL;
-    __atomic_store_n(&bsp->online, 1, __ATOMIC_RELEASE);
+    cpu_set_online(bsp);
     
     interrupts_init(bsp);
     early_mm_init(info, boot_info_slot());

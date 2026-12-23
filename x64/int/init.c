@@ -24,11 +24,11 @@ static void cpu_setup(percpu_t* cpu) {
     cpuid_setup();
     msr_init(cpu);
     idt_load();
-    __atomic_fetch_or(&cpu->flags, CPU_INITIALISED, __ATOMIC_RELEASE);
+    cpu_set_initialised(cpu);
 }
 
 void interrupts_init(percpu_t* cpu) {
-    if(__atomic_load_n(&cpu->flags, __ATOMIC_ACQUIRE) & CPU_INITIALISED) return;
+    if(cpu_is_initialised(cpu)) return;
     cpu->gdt = &gdt_bsp;
     cpu->tss = &tss_bsp;
     tss_set_ist(cpu->tss, ist_bsp);
@@ -55,6 +55,6 @@ int interrupts_prepare_ap(percpu_t *cpu) {
 }
 
 void interrupts_init_ap(percpu_t* cpu) {
-    if(__atomic_load_n(&cpu->flags, __ATOMIC_ACQUIRE) & CPU_INITIALISED) return;
+    if(cpu_is_initialised(cpu)) return;
     cpu_setup(cpu);
 }

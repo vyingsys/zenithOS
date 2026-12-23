@@ -4,9 +4,11 @@
 
 #include <stdint.h>
 #include <stddef.h>
+#include <stdbool.h>
 
 typedef enum {
-    CPU_INITIALISED = 0x1
+    CPU_INITIALISED = 0x1,
+    CPU_ONLINE = 0x2
 } cpu_flags_e;
 
 struct tss;
@@ -24,12 +26,10 @@ typedef struct percpu_t {
     struct gdt_table *gdt;
     struct ipi_queue* ipi_queue;
 
-    /* Accessed only via __atomic__* builtins */
-    uint8_t online;
+    /* Accessed only via __atomic_* builtins */
     uint64_t ticks;
     uint16_t flags;
 } __attribute__((aligned(64))) percpu_t;
-
 _Static_assert(offsetof(percpu_t, self) == 0, "gs:0 (get_percpu)");
 _Static_assert(offsetof(percpu_t, kernel_rsp) == 8, "gs:8 (syscall.asm)");
 _Static_assert(offsetof(percpu_t, user_rsp_stack) == 16, "gs:16 (syscall.asm)");
@@ -38,6 +38,22 @@ static inline percpu_t* get_percpu(void) {
     percpu_t* self;
     asm volatile("movq %%gs:0, %0" : "=r"(self));
     return self;
+}
+
+static inline void cpu_set_initialised(percpu_t* cpu) {
+    __atomic_fetch_or(&cpu->flags, CPU_INITIALISED, __ATOMIC_RELEASE);
+}
+
+static inline void cpu_set_online(percpu_t* cpu) {
+    __atomic_fetch_or(&cpu->flags, CPU_ONLINE, __ATOMIC_RELEASE);
+}
+
+static inline bool cpu_is_initialised(percpu_t* cpu) {
+    return __atomic_load_n(&cpu->flags, __ATOMIC_ACQUIRE) & CPU_INITIALISED;
+}
+
+static inline bool cpu_is_online(percpu_t* cpu) {
+    return __atomic_load_n(&cpu->flags, __ATOMIC_ACQUIRE) & CPU_ONLINE;
 }
 
 /* Function specific to CPUs with rdpid flag active.

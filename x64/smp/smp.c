@@ -74,7 +74,7 @@ void ap_main(uint64_t percpu) {
     interrupts_init_ap(cpu);
     lapic_local_init();
     lapic_timer_local_start(1000);
-    __atomic_store_n(&cpu->online, 1, __ATOMIC_RELEASE);
+    cpu_set_online(cpu);
     printf("@s [%u]", cpu->cpu_id);
     #ifdef IPI_TEST
         while(1) {
@@ -150,13 +150,13 @@ int smp_init(void) {
         sleep_ms(10);
         lapic_send_ipi(IPI_TARGET_ONE, madt_cpu->apic_id, IPI_MODE_STARTUP, 0x08);
         sleep_ms(1);
-        if(__atomic_load_n(&cpu->online, __ATOMIC_ACQUIRE) != 1) lapic_send_ipi(IPI_TARGET_ONE, madt_cpu->apic_id, IPI_MODE_STARTUP, 0x08);
+        if(!cpu_is_online(cpu)) lapic_send_ipi(IPI_TARGET_ONE, madt_cpu->apic_id, IPI_MODE_STARTUP, 0x08);
         uint64_t deadline = timeout_ms(30);
         while(rdtsc() < deadline) {
-            if(__atomic_load_n(&cpu->online, __ATOMIC_ACQUIRE) == 1) break;
+            if(cpu_is_online(cpu)) break;
             __asm__ volatile("pause");
         }
-        if(__atomic_load_n(&cpu->online, __ATOMIC_ACQUIRE) != 1) printf("@f [%u]", cpu_id);
+        if(!cpu_is_online(cpu)) printf("@f [%u]", cpu_id);
         cpu_id++;
     }
     return 0;

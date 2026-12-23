@@ -56,7 +56,7 @@ int ipi_call(uint32_t dest_id, void (*func)(void* arg), void* arg) {
     BUG_ON(dest_id >= nr_cpu_ids);
     BUG_ON(func == NULL);
     percpu_t* dest = smp_get_percpu(dest_id);
-    if(__atomic_load_n(&dest->online, __ATOMIC_ACQUIRE) != 1) {
+    if(!cpu_is_online(dest)) {
         return -ENODEV;
     }
     /* disable_preempt */
@@ -91,7 +91,7 @@ int ipi_call_async(uint32_t dest_id, csd_t* csd, void (*func)(void* arg), void* 
     BUG_ON(csd == NULL);
     BUG_ON(func == NULL);
     percpu_t* dest = smp_get_percpu(dest_id);
-    if(__atomic_load_n(&dest->online, __ATOMIC_ACQUIRE) != 1) {
+    if(!cpu_is_online(dest)) {
         return -ENODEV;
     }
     /* disable_preempt */

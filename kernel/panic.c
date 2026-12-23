@@ -24,8 +24,7 @@ void panic_begin(void) {
         if((int32_t)i == me) continue;
         percpu_t* cpu = smp_get_percpu(i);
         if(cpu == NULL) continue;
-        size_t flags = __atomic_load_n(&cpu->flags, __ATOMIC_ACQUIRE);
-        if(flags & CPU_INITIALISED) lapic_send_ipi(IPI_TARGET_ONE, cpu->apic_id, IPI_MODE_NMI, 0);
+        if(cpu_is_initialised(cpu)) lapic_send_ipi(IPI_TARGET_ONE, cpu->apic_id, IPI_MODE_NMI, 0);
     }
     fb_break_lock();
     return;

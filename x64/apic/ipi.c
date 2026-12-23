@@ -33,6 +33,14 @@ _Static_assert(sizeof(ipi_queue_t) == 64, "ipi_queue_t is not of size 64 bytes")
 
 static ipi_queue_t* queues;
 
+typedef struct cfd {
+    csd_t* csd;
+    cpumask_t cpumask;
+    cpumask_t cpumask_ipi;
+} __attribute__((aligned(64))) cfd_t;
+
+static cfd_t* cfd;
+
 static bool csd_trylock(csd_t* csd) {
     uint64_t old = __atomic_fetch_or(&csd->flags, CSD_BUSY, __ATOMIC_ACQUIRE);
     return !(old & CSD_BUSY);
@@ -191,19 +199,34 @@ static const irq_desc_t ipi_desc = {
     .name = "IPI Handler"
 };
 
-static int ipi_init(void) {
-    uint64_t size = nr_cpu_ids * sizeof(ipi_queue_t);
+static void* ipi_zalloc(uint64_t size) {
     uint8_t order = get_order(size);
-    void* arr = buddy_alloc(order, ZONE_NORMAL);
+    void* p = buddy_alloc(order, ZONE_NORMAL);
+    if(p != NULL) memset(p, 0, size);
+    return p;
+}
+
+static int ipi_init(void) {
+    void* arr = ipi_zalloc(nr_cpu_ids * sizeof(cfd_t));
+    if(arr == NULL) {
+        printf("\n@f[IPI]: Can not allocate CFD(s)!");
+        return -ENOMEM;
+    }
+    cfd = arr;
+    arr = ipi_zalloc(nr_cpu_ids * sizeof(ipi_queue_t));
     if(arr == NULL) {
         printf("\n@f[IPI]: Can not allocate queues!");
         return -ENOMEM;
     }
-    memset(arr, 0, size);
     queues = arr;
     for(uint32_t i = 0; i < nr_cpu_ids; i++) {
-        percpu_t* cpu = smp_get_percpu(i);
-        cpu->ipi_queue = &queues[i];
+        void* cfd_cpu = ipi_zalloc(nr_cpu_ids * sizeof(csd_t));
+        if(cfd_cpu == NULL) {
+            printf("\n@f[IPI]: Can not allocate CPU CFD(s)!");
+            return -ENOMEM;
+        }
+        cfd[i].csd = cfd_cpu;
+        smp_get_percpu(i)->ipi_queue = &queues[i];
     }
     return irq_register(VEC_IPI_CALL, &ipi_desc);
 }

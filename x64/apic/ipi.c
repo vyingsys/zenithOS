@@ -13,6 +13,9 @@
 #include <zos/spinlock.h>
 #include <zos/tsc.h>
 #include <zos/ipi.h>
+#include <zos/mm/buddy.h>
+#include <zos/compile/limits.h>
+#include <zos/string.h>
 
 #define CSD_SYNC (1ULL << 1)
 
@@ -28,7 +31,7 @@ typedef struct ipi_queue {
 } __attribute__((aligned(64))) ipi_queue_t;
 _Static_assert(sizeof(ipi_queue_t) == 64, "ipi_queue_t is not of size 64 bytes");
 
-static ipi_queue_t queues[MAX_SUPPORTED_CPUS];
+static ipi_queue_t* queues;
 
 static void ipi_enqueue(percpu_t* dest, csd_t* csd) {
     csd_t* head = __atomic_load_n(&dest->ipi_queue->head, __ATOMIC_ACQUIRE);
@@ -168,6 +171,18 @@ static const irq_desc_t ipi_desc = {
 };
 
 static int ipi_init(void) {
+    uint64_t size = nr_cpu_ids * sizeof(ipi_queue_t);
+    uint8_t order = 0;
+    while((uint64_t)(PAGE_SIZE << order) < size) {
+        order++;
+    }
+    void* arr = buddy_alloc(order, ZONE_NORMAL);
+    if(arr == NULL) {
+        printf("\n@f[IPI]: Can not allocate queues!");
+        return -ENOMEM;
+    }
+    memset(arr, 0, size);
+    queues = arr;
     for(uint32_t i = 0; i < nr_cpu_ids; i++) {
         percpu_t* cpu = smp_get_percpu(i);
         cpu->ipi_queue = &queues[i];
@@ -178,12 +193,14 @@ postcore_initcall(ipi_init);
 
 #ifdef IPI_TEST
     void ipi_stats_get(uint32_t cpu, ipi_stats_t* o) {
+        BUG_ON(cpu >= nr_cpu_ids);
         ipi_queue_t* q = &queues[cpu];
         o->irq_runs = q->irq_runs;   o->empty_runs = q->empty_runs;
         o->batch_total = q->batch_total; o->batch_max = q->batch_max;
         o->ipis_sent = q->ipis_sent;
     }
     void ipi_stats_reset(uint32_t cpu) {
+        BUG_ON(cpu >= nr_cpu_ids);
         ipi_queue_t* q = &queues[cpu];
         q->irq_runs = q->empty_runs = q->batch_total = q->batch_max = q->ipis_sent = 0;
     }

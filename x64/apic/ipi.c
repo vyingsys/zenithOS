@@ -54,12 +54,12 @@ static void ipi_enqueue(percpu_t* dest, csd_t* csd) {
 int ipi_call(uint32_t dest_id, void (*func)(void* arg), void* arg) {
     BUG_ON(!(read_rflags() & RFLAGS_IF));
     BUG_ON(dest_id >= nr_cpu_ids);
-    /* disable_preempt */
+    BUG_ON(func == NULL);
     percpu_t* dest = smp_get_percpu(dest_id);
     if(__atomic_load_n(&dest->online, __ATOMIC_ACQUIRE) != 1) {
-        /* enable_preempt */
         return -ENODEV;
     }
+    /* disable_preempt */
     percpu_t* self = get_percpu();
     if(dest_id == self->cpu_id) {
         uint64_t rflags = irqsave();
@@ -94,20 +94,25 @@ int ipi_call_async(uint32_t dest_id, csd_t* csd, void (*func)(void* arg), void* 
     if(__atomic_load_n(&dest->online, __ATOMIC_ACQUIRE) != 1) {
         return -ENODEV;
     }
+    /* disable_preempt */
     percpu_t* self = get_percpu();
+    uint64_t old = __atomic_fetch_or(&csd->flags, CSD_BUSY, __ATOMIC_ACQUIRE);
+    if(old & CSD_BUSY) {
+        /* enable_preempt */
+        return -EBUSY;
+    }
     if(dest_id == self->cpu_id) {
+        __atomic_fetch_and(&csd->flags, ~CSD_BUSY, __ATOMIC_RELEASE);
         uint64_t rflags = irqsave();
         func(arg);
         irqrestore(rflags);
+        /* enable_preempt */
         return 0;
-    }
-    uint64_t old = __atomic_fetch_or(&csd->flags, CSD_BUSY, __ATOMIC_ACQUIRE);
-    if(old & CSD_BUSY) {
-        return -EBUSY;
     }
     csd->func = func;
     csd->arg = arg;
     ipi_enqueue(dest, csd);
+    /* enable_preempt */
     return 0;
 }
 

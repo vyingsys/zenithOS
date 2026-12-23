@@ -61,6 +61,12 @@ static void csd_wait(csd_t* csd, uint32_t dest_id) {
     }
 }
 
+static void csd_lock(csd_t* csd, uint32_t dest_id) {
+    csd_wait(csd, dest_id);
+    bool locked = csd_trylock(csd);
+    BUG_ON(!locked);
+}
+
 static bool ipi_push(percpu_t* dest, csd_t* csd) {
     csd_t* head = __atomic_load_n(&dest->ipi_queue->head, __ATOMIC_ACQUIRE);
     do {
@@ -146,6 +152,40 @@ int ipi_call_async(uint32_t dest_id, csd_t* csd, void (*func)(void* arg), void* 
     ipi_enqueue(dest, csd);
     /* enable_preempt */
     return 0;
+}
+
+void ipi_call_many(const cpumask_t* mask, void (*func)(void* arg), void* arg, bool wait) {
+    BUG_ON(!(read_rflags() & RFLAGS_IF));
+    BUG_ON(mask == NULL);
+    BUG_ON(func == NULL);
+    /* disable_preempt */
+    percpu_t* self = get_percpu();
+    cfd_t* data = &cfd[self->cpu_id];
+    cpumask_and(&data->cpumask, mask, &cpu_online_mask);
+    __cpumask_clear_cpu(self->cpu_id, &data->cpumask);
+    cpumask_zero(&data->cpumask_ipi);
+    int cpu;
+    for_each_cpu(cpu, &data->cpumask) {
+        csd_t* csd = &data->csd[cpu];
+        csd_lock(csd, cpu);
+        csd->func = func;
+        csd->arg = arg;
+        __atomic_store_n(&csd->flags, CSD_BUSY | (wait ? CSD_SYNC : 0), __ATOMIC_RELAXED);
+        percpu_t* dest = smp_get_percpu(cpu);
+        if(ipi_push(dest, csd)) {
+            __cpumask_set_cpu(cpu, &data->cpumask_ipi);
+        }
+    }
+    for_each_cpu(cpu, &data->cpumask_ipi) {
+        percpu_t* dest = smp_get_percpu(cpu);
+        ipi_send(dest);
+    }
+    if(wait) {
+        for_each_cpu(cpu, &data->cpumask) {
+            csd_wait(&data->csd[cpu], cpu);
+        }
+    }
+    /* enable_preempt */
 }
 
 static void ipi_handler(struct interrupt_frame* frame, void* ctx) {

@@ -53,7 +53,8 @@ static void smp_percpu_init(void) {
 void smp_setup(void) {
     smp_percpu_init();
     for(uint32_t id = 1; id < nr_cpu_ids; id++) {
-        if(interrupts_prepare_ap(smp_get_percpu(id)) != 0) {
+        percpu_t* cpu = smp_get_percpu(id);
+        if(interrupts_prepare_ap(cpu) != 0) {
             printf("\n@w[SMP]: Could not prepare AP at id %u", id);
             nr_cpu_ids = id;
             return;

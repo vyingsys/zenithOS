@@ -5,10 +5,10 @@
 #include <stdint.h>
 #include <stddef.h>
 #include <stdbool.h>
+#include <zos/cpumask.h>
 
 typedef enum {
     CPU_INITIALISED = 0x1,
-    CPU_ONLINE = 0x2
 } cpu_flags_e;
 
 struct tss;
@@ -45,7 +45,7 @@ static inline void cpu_set_initialised(percpu_t* cpu) {
 }
 
 static inline void cpu_set_online(percpu_t* cpu) {
-    __atomic_fetch_or(&cpu->flags, CPU_ONLINE, __ATOMIC_RELEASE);
+    cpumask_set_cpu(cpu->cpu_id, &cpu_online_mask);
 }
 
 static inline bool cpu_is_initialised(percpu_t* cpu) {
@@ -53,7 +53,7 @@ static inline bool cpu_is_initialised(percpu_t* cpu) {
 }
 
 static inline bool cpu_is_online(percpu_t* cpu) {
-    return __atomic_load_n(&cpu->flags, __ATOMIC_ACQUIRE) & CPU_ONLINE;
+    return cpumask_test_cpu(cpu->cpu_id, &cpu_online_mask);
 }
 
 /* Function specific to CPUs with rdpid flag active.

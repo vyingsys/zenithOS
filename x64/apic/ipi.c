@@ -193,10 +193,7 @@ static const irq_desc_t ipi_desc = {
 
 static int ipi_init(void) {
     uint64_t size = nr_cpu_ids * sizeof(ipi_queue_t);
-    uint8_t order = 0;
-    while((uint64_t)(PAGE_SIZE << order) < size) {
-        order++;
-    }
+    uint8_t order = get_order(size);
     void* arr = buddy_alloc(order, ZONE_NORMAL);
     if(arr == NULL) {
         printf("\n@f[IPI]: Can not allocate queues!");

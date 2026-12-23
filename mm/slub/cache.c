@@ -125,9 +125,7 @@ uint16_t kmem_cache_objs_per_slab(kmem_cache_t *cache) {
 
 int slub_pool_init(void) {
     cache_stride = U32_ALIGN_UP((sizeof(kmem_cache_t) + (nr_cpu_ids * sizeof(void*))), 64);
-    while((uint32_t)(PAGE_SIZE << cache_pool_order) < cache_stride * CACHE_POOL_MAX_AMOUNT) {
-        cache_pool_order++;
-    }
+    cache_pool_order = get_order(cache_stride * CACHE_POOL_MAX_AMOUNT);
     void *pool = buddy_alloc(cache_pool_order, ZONE_NORMAL);
     if(pool == NULL) return -ENOMEM;
     cache_pool = pool;

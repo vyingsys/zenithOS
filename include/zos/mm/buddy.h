@@ -3,6 +3,7 @@
 #define MM_BUDDY_PUBLIC_H
 
 #include <stdint.h>
+#include <zos/compile/limits.h>
 
 typedef enum {
     ZONE_DMA,
@@ -17,5 +18,11 @@ void* buddy_alloc_strict(uint8_t order, zone_types_t zone);
 void buddy_donate(uint64_t phys_start, uint64_t phys_end);
 void buddy_adopt(uint64_t phys_start, uint64_t phys_end);
 uint64_t buddy_available_pages(void);
+
+static inline uint8_t get_order(uint64_t size) {
+    uint8_t order = 0;
+    while((uint64_t)(PAGE_SIZE << order) < size) order++;
+    return order;
+}
 
 #endif

@@ -18,6 +18,39 @@ static uint32_t max_leaf = 0;
 static uint32_t max_ext_leaf = 0;
 static cpu_features_t features = {};
 
+static void cpu_feature_leaf_1(void) {
+    cpuid_regs_t out = {};
+    if(cpuid_has_leaf(1)) {
+        cpuid_count(1, 0, &out);
+        if(out.ecx & (1ULL << 17)) features.pcid = true;
+        if(out.ecx & (1ULL << 21)) features.x2apic = true;
+        if(out.ecx & (1ULL << 26)) features.xsave = true;
+        if(out.edx & (1ULL << 9)) features.xapic = true;
+        if(out.edx & (1ULL << 13)) features.pge = true;
+        if(out.edx & (1ULL << 16)) features.pat = true;
+    }
+}
+
+static void cpu_feature_leaf_7(void) {
+    cpuid_regs_t out = {};
+    if(cpuid_has_leaf(7)) {
+        cpuid_count(7, 0, &out);
+        if(out.ebx & 1) features.fsgsbase = true;
+        if(out.ebx & (1ULL << 7)) features.smep = true;
+        if(out.ebx & (1ULL << 20)) features.smap = true;
+        if(out.ecx & (1ULL << 22)) features.rdpid = true;
+    }
+}
+
+static void cpu_feature_ext_1(void) {
+    cpuid_regs_t out = {};
+    if(cpuid_has_leaf(0x80000001)) {
+        cpuid_count(0x80000001, 0, &out);
+        if(out.edx & (1ULL << 20)) features.nx = true;
+        if(out.edx & (1ULL << 27)) features.rdtscp = true;
+    }
+}
+
 static void cpu_features_init(void) {
     char vendor[13];
     cpuid_regs_t out = {};
@@ -32,27 +65,9 @@ static void cpu_features_init(void) {
     } else if(strcmp(vendor, "AuthenticAMD") == 0) {
         features.vendor = CPU_VENDOR_AMD;
     } else features.vendor = CPU_VENDOR_UNKNOWN;
-    if(cpuid_has_leaf(1)) {
-        cpuid_count(1, 0, &out);
-        if(out.ecx & (1ULL << 17)) features.pcid = true;
-        if(out.ecx & (1ULL << 21)) features.x2apic = true;
-        if(out.ecx & (1ULL << 26)) features.xsave = true;
-        if(out.edx & (1ULL << 9)) features.xapic = true;
-        if(out.edx & (1ULL << 13)) features.pge = true;
-        if(out.edx & (1ULL << 16)) features.pat = true;
-    }
-    if(cpuid_has_leaf(7)) {
-        cpuid_count(7, 0, &out);
-        if(out.ebx & 1) features.fsgsbase = true;
-        if(out.ebx & (1ULL << 7)) features.smep = true;
-        if(out.ebx & (1ULL << 20)) features.smap = true;
-        if(out.ecx & (1ULL << 22)) features.rdpid = true;
-    }
-    if(cpuid_has_leaf(0x80000001)) {
-        cpuid_count(0x80000001, 0, &out);
-        if(out.edx & (1ULL << 20)) features.nx = true;
-        if(out.edx & (1ULL << 27)) features.rdtscp = true;
-    }
+    cpu_feature_leaf_1();
+    cpu_feature_leaf_7();
+    cpu_feature_ext_1();
 }
 
 void cpuid_setup(void) {

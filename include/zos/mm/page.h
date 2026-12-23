@@ -43,7 +43,7 @@ typedef struct page {
         struct {
             struct page* next;
             struct page* prev;
-            slub_state_t state;            
+            slub_state_t state;
         } slub;
     };
 } page_t;

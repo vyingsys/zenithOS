@@ -8,13 +8,6 @@
 
 extern void lgdt(GDTDesc_t *gdtr);
 
-typedef struct {
-    gdt_entry_t entries[6];
-    TSSDesc_t   tss;
-} __attribute__((packed)) __attribute__((aligned(64))) gdt_table_t;
-
-static gdt_table_t cpu_gdt[MAX_SUPPORTED_CPUS];
-
 static void gdt_add_entry(gdt_table_t* gdt_table, int index, uint32_t base, uint32_t limit, 
                           uint8_t access, uint8_t flags) {
     gdt_table->entries[index].limit_lo  = limit & 0xFFFF;
@@ -26,8 +19,8 @@ static void gdt_add_entry(gdt_table_t* gdt_table, int index, uint32_t base, uint
     gdt_table->entries[index].flags     = flags & 0xF;
 }
 
-void gdt_init_table(uint32_t id) {
-    gdt_table_t* gdt = &cpu_gdt[id];
+void gdt_init_table(percpu_t* cpu) {
+    gdt_table_t* gdt = cpu->gdt;
     /* NULL */
     gdt_add_entry(gdt, 0, 0, 0, 0, 0);
 
@@ -54,10 +47,9 @@ void gdt_init_table(uint32_t id) {
 }
 
 void gdt_load(percpu_t* cpu) {
-    uint64_t id = cpu->cpu_id;
     GDTDesc_t gdtr;
-    gdtr.base = (uint64_t)&cpu_gdt[id];
+    gdtr.base = (uint64_t)cpu->gdt;
     gdtr.limit = (uint16_t)(sizeof(gdt_table_t) - 1);
     lgdt(&gdtr);
-    tss_init(cpu, &cpu_gdt[id].tss);
+    tss_init(cpu, &cpu->gdt->tss);
 }

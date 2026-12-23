@@ -27,9 +27,11 @@ typedef struct tss_desc {
     uint32_t reserved;
 } __attribute__((packed)) TSSDesc_t;
 
+#define IST_STACK_SIZE 8192
 #define TSS_TYPE_AVAIL_64  0x09   /* Bits [3:0] — 64-bit TSS (Available) */
 
 struct percpu_t;
 void tss_init(struct percpu_t* cpu, TSSDesc_t* desc);
+void tss_set_ist(tss_t* tss, void* base);
 
 #endif

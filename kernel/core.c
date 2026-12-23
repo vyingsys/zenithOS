@@ -48,7 +48,7 @@ void kmain(BootInfo* info) {
     nr_cpu_ids = n;
     printf("\n@s[ACPI]: Early scan: %d CPU(s)", n);
     if(!mm_init(boot_info())) panic("mm: init failure");
-    smp_percpu_init();
+    smp_setup();
     do_initcalls();
     extern int smp_init(void);
     smp_init();

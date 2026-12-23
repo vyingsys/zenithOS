@@ -7,20 +7,8 @@
 
 extern void ltr(uint16_t selector);
 
-#define IST_STACK_SIZE 8192
-static tss_t percpu_tss[MAX_SUPPORTED_CPUS];
-static uint8_t ist_df_stack[MAX_SUPPORTED_CPUS][IST_STACK_SIZE] __attribute__((aligned(16)));
-static uint8_t ist_nmi_stack[MAX_SUPPORTED_CPUS][IST_STACK_SIZE] __attribute__((aligned(16)));
-static uint8_t ist_db_stack[MAX_SUPPORTED_CPUS][IST_STACK_SIZE] __attribute__((aligned(16)));
-static uint8_t ist_mc_stack[MAX_SUPPORTED_CPUS][IST_STACK_SIZE] __attribute__((aligned(16)));
-
 void tss_init(percpu_t* cpu, TSSDesc_t* desc) {
-    cpu->tss = &percpu_tss[cpu->cpu_id];
     cpu->tss->rsp0 = cpu->kernel_rsp;
-    cpu->tss->ist[0] = (uint64_t)&ist_df_stack[cpu->cpu_id][IST_STACK_SIZE];
-    cpu->tss->ist[1] = (uint64_t)&ist_nmi_stack[cpu->cpu_id][IST_STACK_SIZE];
-    cpu->tss->ist[2] = (uint64_t)&ist_db_stack[cpu->cpu_id][IST_STACK_SIZE];
-    cpu->tss->ist[3] = (uint64_t)&ist_mc_stack[cpu->cpu_id][IST_STACK_SIZE];
     cpu->tss->iopb = sizeof(tss_t);
     uint64_t base  = (uint64_t)cpu->tss;
     uint32_t limit = sizeof(tss_t) - 1;
@@ -36,4 +24,15 @@ void tss_init(percpu_t* cpu, TSSDesc_t* desc) {
     desc->reserved   = 0;
 
     ltr(selector);
+}
+
+void tss_set_ist(tss_t* tss, void* base) {
+    uint64_t top_df = (uint64_t)base + IST_STACK_SIZE;
+    tss->ist[0] = top_df;
+    uint64_t top_nmi = (uint64_t)base + (IST_STACK_SIZE * 2);
+    tss->ist[1] = top_nmi;
+    uint64_t top_db = (uint64_t)base + (IST_STACK_SIZE * 3);
+    tss->ist[2] = top_db;
+    uint64_t top_mc = (uint64_t)base + (IST_STACK_SIZE * 4);
+    tss->ist[3] = top_mc;
 }

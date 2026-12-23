@@ -4,6 +4,7 @@
 
 struct percpu_t;
 void interrupts_init(struct percpu_t* cpu);
+int interrupts_prepare_ap(struct percpu_t *cpu);
 void interrupts_init_ap(struct percpu_t* cpu);
 
 #endif

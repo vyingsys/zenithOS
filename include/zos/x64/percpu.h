@@ -10,6 +10,7 @@ typedef enum {
 } cpu_flags_e;
 
 struct tss;
+struct gdt_table;
 struct ipi_queue;
 
 typedef struct percpu_t {
@@ -20,6 +21,7 @@ typedef struct percpu_t {
     uint32_t apic_id;
 
     struct tss* tss;
+    struct gdt_table *gdt;
     struct ipi_queue* ipi_queue;
 
     /* Accessed only via __atomic__* builtins */

@@ -3,6 +3,7 @@
 #define GDT_H
 
 #include <stdint.h>
+#include "tss.h"
 
 typedef struct {
     uint16_t limit;
@@ -19,6 +20,11 @@ typedef struct {
     uint8_t  base_hi;
 } __attribute__((packed)) gdt_entry_t;
 
+typedef struct gdt_table {
+    gdt_entry_t entries[6];
+    TSSDesc_t   tss;
+} __attribute__((packed)) __attribute__((aligned(64))) gdt_table_t;
+
 /* Access - [40:47]*/
 #define GDT_ACCESS_RW       0x01 // Bit 41
 #define GDT_ACCESS_DC       0x01 // Bit 42
@@ -33,8 +39,8 @@ typedef struct {
 #define GDT_FLAGS_DB        0x00 // Bit 54
 #define GDT_FLAGS_GRAN_4KB  0x01 // Bit 55
 
-void gdt_init_table(uint32_t id);
 struct percpu_t;
+void gdt_init_table(struct percpu_t * cpu);
 void gdt_load(struct percpu_t* cpu);
 
 #endif

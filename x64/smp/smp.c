@@ -29,8 +29,8 @@ percpu_t* smp_get_percpu(uint32_t id) {
     return &ap_cpus[id - 1];
 }
 
-int smp_percpu_init(void) {
-    if(nr_cpu_ids == 1) return 0;
+static void smp_percpu_init(void) {
+    if(nr_cpu_ids == 1) return;
     uint64_t size = (nr_cpu_ids - 1) * sizeof(percpu_t);
     uint8_t order = 0;
     while((uint64_t)(PAGE_SIZE << order) < size) {
@@ -40,11 +40,22 @@ int smp_percpu_init(void) {
     if(arr == NULL) {
         printf("\n@w[SMP]: Could not allocate percpu array");
         nr_cpu_ids = 1;
-        return -ENOMEM;
+        return;
     }
     memset(arr, 0, size);
     __atomic_store_n(&ap_cpus, arr, __ATOMIC_RELEASE);
-    return 0;
+    return;
+}
+
+void smp_setup(void) {
+    smp_percpu_init();
+    for(uint32_t id = 1; id < nr_cpu_ids; id++) {
+        if(interrupts_prepare_ap(smp_get_percpu(id)) != 0) {
+            printf("\n@w[SMP]: Could not prepare AP at id %u", id);
+            nr_cpu_ids = id;
+            return;
+        }
+    }
 }
 
 typedef struct {

@@ -100,7 +100,6 @@ static page_t* _merge(zone_t* zone, page_t* page) {
 
     if(buddy_pfn >= get_max_pfn()) {
         /* TAINT */
-        printf("\n@f[BUDDY]: MERGE PFN EXCEEDS MAX PFN! (%x vs %x)", buddy_pfn, get_max_pfn());
         return NULL;
     }
     zone_types_t expected_zone_id = (zone_types_t)(zone - zones);

@@ -188,6 +188,17 @@ void ipi_call_many(const cpumask_t* mask, void (*func)(void* arg), void* arg, bo
     /* enable_preempt */
 }
 
+void ipi_on_each_cpu(void (*func)(void* arg), void* arg, bool wait) {
+    BUG_ON(!(read_rflags() & RFLAGS_IF));
+    BUG_ON(func == NULL);
+    /* disable_preempt */
+    ipi_call_many(&cpu_online_mask, func, arg, wait);
+    uint64_t rflags = irqsave();
+    func(arg);
+    irqrestore(rflags);
+    /* enable_preempt */
+}
+
 static void ipi_handler(struct interrupt_frame* frame, void* ctx) {
     (void)frame;
     (void)ctx;

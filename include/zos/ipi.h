@@ -19,6 +19,7 @@ typedef struct csd {
 int ipi_call(uint32_t dest_id, void (*func)(void* arg), void* arg);
 int ipi_call_async(uint32_t dest_id, csd_t* csd, void (*func)(void* arg), void* arg);
 void ipi_call_many(const cpumask_t* mask, void (*func)(void* arg), void* arg, bool wait);
+void ipi_on_each_cpu(void (*func)(void* arg), void* arg, bool wait);
 
 #ifdef IPI_TEST
     #include <stdbool.h>

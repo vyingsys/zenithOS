@@ -11,7 +11,7 @@ typedef struct csd {
     void (*func)(void* arg);
     void* arg;
     uint64_t flags;
-} csd_t;
+} __attribute__((aligned(32))) csd_t;
 
 #define CSD_INIT { .next = NULL, .func = NULL, .arg = NULL, .flags = 0 }
 

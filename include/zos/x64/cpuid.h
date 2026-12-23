@@ -17,7 +17,8 @@ typedef enum {
 
 typedef struct {
     bool fsgsbase, smep, smap, pcid, xapic, x2apic, nx, xsave;
-    bool rdtscp, rdpid, pat, pge;
+    bool rdtscp, rdpid, pat, pge, umip, invpcid, pku, arch_capabilities;
+    bool core_capabilities, hypervisor;
     cpu_vendor_t vendor;
 } cpu_features_t;
 

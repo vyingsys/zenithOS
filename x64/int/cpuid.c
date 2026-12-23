@@ -22,6 +22,7 @@ static void cpu_feature_leaf_1(void) {
     cpuid_regs_t out = {};
     if(cpuid_has_leaf(1)) {
         cpuid_count(1, 0, &out);
+        if(out.ecx & (1ULL << 31)) features.hypervisor = true;
         if(out.ecx & (1ULL << 17)) features.pcid = true;
         if(out.ecx & (1ULL << 21)) features.x2apic = true;
         if(out.ecx & (1ULL << 26)) features.xsave = true;
@@ -37,8 +38,13 @@ static void cpu_feature_leaf_7(void) {
         cpuid_count(7, 0, &out);
         if(out.ebx & 1) features.fsgsbase = true;
         if(out.ebx & (1ULL << 7)) features.smep = true;
+        if(out.ebx & (1ULL << 10)) features.invpcid = true;
         if(out.ebx & (1ULL << 20)) features.smap = true;
+        if(out.ecx & (1ULL << 2)) features.umip = true;
+        if(out.ecx & (1ULL << 3)) features.pku = true;
         if(out.ecx & (1ULL << 22)) features.rdpid = true;
+        if(out.edx & (1ULL << 29)) features.arch_capabilities = true;
+        if(out.edx & (1ULL << 30)) features.core_capabilities = true;
     }
 }
 

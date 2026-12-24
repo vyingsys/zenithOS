@@ -17,7 +17,7 @@
 typedef struct {
     int lock;
     #ifdef LOCK_STATS
-        lock_stats_t stats;
+        __attribute__((aligned(64))) lock_stats_t stats;
     #endif
 } __attribute__((aligned(64))) spinlock_t;
 

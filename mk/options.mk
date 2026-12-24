@@ -14,6 +14,7 @@ $(call opt_range, IPI_TEST_PANIC, 0, 0, 13)
 $(call opt_bool,  MEMBLOCK_DEBUG, false)
 $(call opt_help,  MEMBLOCK_DEBUG, Enables VERBOSE_MEMBLOCK_OUTPUT)
 $(call opt_bool,  LOCK_STATS, false)
+$(call opt_help,  LOCK_STATS, Adds statistics to locks)
 $(call opt_requires_cmp,IPI_TEST,true,MAX_CPUS,2,ge)
 
 # Flags, per value (FLAG_<NAME>_<value>) or for any value (FLAG_<NAME>)

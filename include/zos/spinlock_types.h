@@ -2,8 +2,23 @@
 #ifndef SPINLOCK_TYPES_H
 #define SPINLOCK_TYPES_H
 
+#include <stdint.h>
+
+#ifdef LOCK_STATS
+    typedef struct {
+        uint64_t acquisitions;
+        uint64_t contended;
+        uint64_t wait_total, wait_max;
+        uint64_t hold_total, hold_max;
+        uint64_t acquired_at;
+    } lock_stats_t;
+#endif
+
 typedef struct {
     int lock;
+    #ifdef LOCK_STATS
+        lock_stats_t stats;
+    #endif
 } __attribute__((aligned(64))) spinlock_t;
 
 #endif

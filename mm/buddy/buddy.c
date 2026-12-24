@@ -391,6 +391,52 @@ static void _buddy_seed_cb(uint64_t phys_start, uint64_t size, void* ctx) {
             panic("buddy: audit failure");
         }
     }
+
+    void buddy_snapshot_take(buddy_snapshot_t *s) {
+        for(zone_types_t zone = 0; zone < ZONE_COUNT; zone++) {
+            uint64_t rflags = spin_irqsave(&zones[zone].lock);
+            s->free_pages[zone] = zones[zone].free_pages;
+            for(uint8_t order = 0; order <= MAX_BUDDY_ORDER; order++) {
+                s->nr_free[zone][order] = zones[zone].free_area[order].nr_free;
+            }
+            spin_irqrestore(&zones[zone].lock, rflags);
+        }
+    }
+
+    bool buddy_snapshot_equal(const buddy_snapshot_t *a, const buddy_snapshot_t *b) {
+        for(zone_types_t zone = 0; zone < ZONE_COUNT; zone++) {
+            if(a->free_pages[zone] != b->free_pages[zone]) {
+                printf("\n@f[BUDDY]: Snapshot failed in zone %u (%x vs %x)", zone, a->free_pages[zone], b->free_pages[zone]);
+                return false;
+            }
+            for(uint8_t order = 0; order <= MAX_BUDDY_ORDER; order++) {
+                if(a->nr_free[zone][order] != b->nr_free[zone][order]) {
+                    printf("\n@f[BUDDY]: Snapshot failed in zone %u at order %u (%x vs %x)", zone, order, a->nr_free[zone][order], b->nr_free[zone][order]);
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+
+    static const char* zone_names[ZONE_COUNT] = {
+        [ZONE_DMA] = "DMA",
+        [ZONE_DMA32] = "DMA32",
+        [ZONE_NORMAL] = "NORMAL"
+    };
+
+    void buddy_lock_stats_reset(void) {
+        for(uint8_t i = 0; i < ZONE_COUNT; i++) {
+            spin_stat_reset(&zones[i].lock);
+        }
+    }
+
+    void buddy_lock_stats_print(void) {
+        for(uint8_t i = 0; i < ZONE_COUNT; i++) {
+            printf("\n@i[BUDDY]: %s", zone_names[i]);
+            spin_stat_print(&zones[i].lock);
+        }
+    }
 #endif
 
 static bool initialised = false;

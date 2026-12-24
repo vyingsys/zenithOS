@@ -25,4 +25,8 @@ static inline uint8_t get_order(uint64_t size) {
     return order;
 }
 
+#ifdef BUDDY_STRESS_TEST
+    void buddy_smp_test(void);
+#endif
+
 #endif

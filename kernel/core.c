@@ -17,6 +17,9 @@
 #include <zos/ioapic.h>
 #include <zos/mm/init.h>
 #include <zos/compile/initcall.h>
+#ifdef BUDDY_STRESS_TEST
+    #include <zos/mm/buddy.h>
+#endif
 
 static uint8_t g_kernel_stack[KERNEL_STACK_SIZE] __attribute__((aligned(16)));
 
@@ -39,6 +42,9 @@ void kmain(BootInfo* info) {
     smp_setup();
     do_initcalls();
     if(smp_init() < 0) panic("smp: init failure");
+    #ifdef BUDDY_STRESS_TEST
+        buddy_smp_test();
+    #endif
     printf("\n@iGoing into hlt");
     while(1) __asm__ volatile("hlt");
 }

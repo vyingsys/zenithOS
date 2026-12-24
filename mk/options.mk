@@ -15,7 +15,10 @@ $(call opt_bool,  MEMBLOCK_DEBUG, false)
 $(call opt_help,  MEMBLOCK_DEBUG, Enables VERBOSE_MEMBLOCK_OUTPUT)
 $(call opt_bool,  LOCK_STATS, false)
 $(call opt_help,  LOCK_STATS, Adds statistics to locks)
+$(call opt_bool,  BUDDY_STRESS, false)
+$(call opt_help,  BUDDY_STRESS, Enables buddy_smp_test)
 $(call opt_requires_cmp,IPI_TEST,true,MAX_CPUS,2,ge)
+$(call opt_requires,BUDDY_STRESS,true,LOCK_STATS,true)
 
 # Flags, per value (FLAG_<NAME>_<value>) or for any value (FLAG_<NAME>)
 FLAG_FONT_vga := -DFONT_SELECTION=0
@@ -28,6 +31,7 @@ FLAG_IPI_TEST_true := -DIPI_TEST
 FLAG_IPI_TEST_PANIC = -DIPI_TEST_PANIC=$(IPI_TEST_PANIC)
 FLAG_MEMBLOCK_DEBUG_true := -DVERBOSE_MEMBLOCK_OUTPUT
 FLAG_LOCK_STATS_true := -DLOCK_STATS
+FLAG_BUDDY_STRESS_true := -DBUDDY_STRESS_TEST
 
 $(call opt_warn_unknown)
 $(call opt_resolve)

@@ -2,27 +2,13 @@
 #include <zos/rng.h>
 #include <stdint.h>
 
-static uint64_t _rng_state[2] = {
-    0x8A5CD789635D2DFFULL,
-    0x121FD2155C472F96ULL
+static rng_state_t _rng_state = {
+    .s[0] = 0x8A5CD789635D2DFFULL,
+    .s[1] = 0x121FD2155C472F96ULL
 };
 
 static inline uint64_t _rotl(const uint64_t x, int k) {
     return (x << k) | (x >> (64 - k));
-}
-
-uint64_t rand(void) {
-    const uint64_t s0 = _rng_state[0];
-    uint64_t s1 = _rng_state[1];
-    
-    // Scrambler '++' per rimuovere artefatti lineari
-    const uint64_t result = _rotl(s0 + s1, 17) + s0;
-
-    s1 ^= s0;
-    _rng_state[0] = _rotl(s0, 49) ^ s1 ^ (s1 << 21); // a, b
-    _rng_state[1] = _rotl(s1, 28);                  // c
-
-    return result;
 }
 
 static uint64_t splitmix64(uint64_t* x) {
@@ -33,7 +19,25 @@ static uint64_t splitmix64(uint64_t* x) {
     return z ^ (z >> 31);
 }
 
+uint64_t rand_r(rng_state_t* st) {
+    const uint64_t s0 = st->s[0];
+    uint64_t s1 = st->s[1];
+    const uint64_t result = _rotl(s0 + s1, 17) + s0;
+    s1 ^= s0;
+    st->s[0] = _rotl(s0, 49) ^ s1 ^ (s1 << 21);
+    st->s[1] = _rotl(s1, 28);
+    return result;
+}
+
+void srand_r(rng_state_t* st, uint64_t seed) {
+    st->s[0] = splitmix64(&seed);
+    st->s[1] = splitmix64(&seed);
+}
+
+uint64_t rand(void) {
+    return rand_r(&_rng_state);
+}
+
 void srand(uint64_t seed) {
-    _rng_state[0] = splitmix64(&seed);
-    _rng_state[1] = splitmix64(&seed);
+    srand_r(&_rng_state, seed);
 }

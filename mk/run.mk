@@ -17,8 +17,18 @@ qemu: all
 	@mkdir -p iso/esp/EFI/BOOT
 	@cp iso/EFI/BOOT/BOOTX64.EFI iso/esp/EFI/BOOT/BOOTX64.EFI
 	@cp iso/kernel.elf iso/esp/kernel.elf
-	@qemu-system-x86_64 \
-		-cpu max,phys-bits=39 \
+	@if [ -c /dev/kvm ] && [ -r /dev/kvm ] && [ -w /dev/kvm ] && qemu-system-x86_64 -accel help 2>/dev/null | grep -q '\bkvm\b'; then \
+		echo "[QEMU]: KVM available"; \
+		ACCEL="-enable-kvm"; \
+		CPU_FLAGS="host,phys-bits=39,host-phys-bits=off"; \
+	else \
+		echo "[QEMU]: KVM not available, using TCG"; \
+		ACCEL="-accel tcg,thread=multi"; \
+		CPU_FLAGS="max,phys-bits=39"; \
+	fi; \
+	qemu-system-x86_64 \
+		$$ACCEL \
+		-cpu "$$CPU_FLAGS" \
 		-smp 4 \
 		-machine q35 \
 		-m 4G \
@@ -26,5 +36,6 @@ qemu: all
 		-drive if=pflash,format=raw,file=iso/qemu/OVMF_VARS.fd \
 		-drive file=fat:rw:iso/esp,format=raw,if=ide \
 		-serial stdio
+
 
 .PHONY: iso flash

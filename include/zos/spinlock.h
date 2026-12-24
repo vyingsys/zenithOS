@@ -37,7 +37,7 @@ static inline void spin_irqrestore(spinlock_t *lock, uint64_t rflags) {
 
 static inline uint64_t irqsave(void) {
     uint64_t rflags = read_rflags();
-    __asm__ volatile("cli");
+    __asm__ volatile("cli" ::: "memory");
     return rflags;
 }
 

@@ -22,6 +22,4 @@ typedef struct zone {
     } free_area[MAX_BUDDY_ORDER + 1];
 } zone_t;
 
-// #define BUDDY_STRESS_TEST
-
 #endif

@@ -15,7 +15,13 @@
 #endif
 
 typedef struct {
-    int lock;
+    union {
+        uint32_t val;
+        struct {
+            uint16_t serving;
+            uint16_t next;
+        };
+    };
     #ifdef LOCK_STATS
         __attribute__((aligned(64))) lock_stats_t stats;
     #endif

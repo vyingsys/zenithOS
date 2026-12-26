@@ -9,7 +9,7 @@
 #include "tsc.h"
 
 static inline void spin_init(spinlock_t *lock) {
-    lock->lock = 0;
+    lock->val = 0;
     #ifdef LOCK_STATS
         lock->stats = (lock_stats_t){0};
     #endif
@@ -56,7 +56,9 @@ static inline void spin_init(spinlock_t *lock) {
 #endif
 
 static inline void spin_lock(spinlock_t *lock) {
-    if(!__atomic_exchange_n(&lock->lock, 1, __ATOMIC_ACQUIRE)) {
+    uint32_t old = __atomic_fetch_add(&lock->val, 1 << 16, __ATOMIC_ACQUIRE);
+    uint16_t ticket = old >> 16;
+    if((old & 0xFFFF) == ticket) {
         #ifdef LOCK_STATS
             spin_stat_acquired(lock, 0);
         #endif
@@ -65,10 +67,9 @@ static inline void spin_lock(spinlock_t *lock) {
     #ifdef LOCK_STATS
         uint64_t t0 = rdtsc();
     #endif
-    do {
-        while(__atomic_load_n(&lock->lock, __ATOMIC_RELAXED))
-            __builtin_ia32_pause();
-    } while(__atomic_exchange_n(&lock->lock, 1, __ATOMIC_ACQUIRE));
+    while(__atomic_load_n(&lock->serving, __ATOMIC_ACQUIRE) != ticket) {
+        __builtin_ia32_pause();
+    }
     #ifdef LOCK_STATS
         spin_stat_acquired(lock, rdtsc() - t0);
     #endif
@@ -78,7 +79,7 @@ static inline void spin_unlock(spinlock_t *lock) {
     #ifdef LOCK_STATS
         spin_stat_release(lock);
     #endif
-    __atomic_store_n(&lock->lock, 0, __ATOMIC_RELEASE);
+    __atomic_store_n(&lock->serving, lock->serving + 1, __ATOMIC_RELEASE);
 }
 
 static inline uint64_t spin_irqsave(spinlock_t *lock) {
@@ -104,11 +105,17 @@ static inline void irqrestore(uint64_t rflags) {
 }
 
 static inline int spin_trylock(spinlock_t *lock) {
-    int ret = !__atomic_load_n(&lock->lock, __ATOMIC_RELAXED) && !__atomic_exchange_n(&lock->lock, 1, __ATOMIC_ACQUIRE);
+    uint32_t old = __atomic_load_n(&lock->val, __ATOMIC_RELAXED);
+    uint16_t ticket = old >> 16;
+    if(ticket != (old & 0xFFFF)) return 0;
+    uint32_t new_val = old + (1 << 16);
+    if(!__atomic_compare_exchange_n(&lock->val, &old, new_val, false, __ATOMIC_ACQUIRE, __ATOMIC_RELAXED)) {
+        return 0;
+    }
     #ifdef LOCK_STATS
-        if(ret) spin_stat_acquired(lock, 0);
+        spin_stat_acquired(lock, 0);
     #endif
-    return ret;
+    return 1;
 }
 
 #ifdef LOCK_STATS

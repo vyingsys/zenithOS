@@ -38,7 +38,7 @@ SECTIONS
         *(.bss .bss.*)
     }
 
-    .bug_table : {
+    .bug_table : ALIGN(8) {
         __start___bug_table = .;
         KEEP(*(__bug_table))
         __stop___bug_table = .;

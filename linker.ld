@@ -33,15 +33,15 @@ SECTIONS
         *(.data .data.*)
     }
 
-    .bss : ALIGN(4096) {
-        *(COMMON)
-        *(.bss .bss.*)
-    }
-
     .bug_table : ALIGN(8) {
         __start___bug_table = .;
         KEEP(*(__bug_table))
         __stop___bug_table = .;
+    }
+
+    .bss : ALIGN(4096) {
+        *(COMMON)
+        *(.bss .bss.*)
     }
 
     _kernel_vma_end = .;

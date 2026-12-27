@@ -958,7 +958,7 @@ static bool test_api(void) {
     return bad == 0;
 }
 
-#ifdef IPI_TEST_PANIC
+#if IPI_TEST_PANIC != 0
     static void nop_fn(void* arg) {
         (void)arg;
     }
@@ -1018,7 +1018,7 @@ bool ipi_selftest(void) {
         return false;
     }
 
-    #ifdef IPI_TEST_PANIC
+    #if IPI_TEST_PANIC != 0
         test_panic();
         return false;
     #endif

@@ -161,11 +161,10 @@ make FPA_SELFTEST=true IPI_TEST=true
 
 ## Roadmap
 
-In progress: W^X for the kernel image and the direct map.
+In progress: reclaiming boot services and ACPI reclaimable memory
 
-Later, in no fixed order:
+Later, in no fixed order: 
 
-- reclaiming boot services and ACPI reclaimable memory;
 - PCIe, followed by USB (xHCI), NVMe and a filesystem;
 - kernel threads and a scheduler;
 - user space and synchronisation primitives;

@@ -4,6 +4,7 @@
 #include <zos/compile/limits.h>
 #include <zos/spinlock.h>
 #include <zos/x64/cr4.h>
+#include <zos/ipi.h>
 #include <zos/mm/buddy.h>
 
 #define TLB_FLUSH_ALL_THRESHOLD 64
@@ -45,10 +46,15 @@ void tlb_flush_local(uint64_t start, uint64_t end, bool all) {
     }
 }
 
+static void tlb_flush(void* arg) {
+    tlb_batch_t* b = (tlb_batch_t*)arg;
+    tlb_flush_local(b->start, b->end, b->all);
+}
+
 void tlb_commit(tlb_batch_t* b) {
     if(b->needs_flush) {
         tlb_flush_local(b->start, b->end, b->all);
-        /* IPI */
+        if(ipi_ready()) ipi_call_many(&cpu_online_mask, tlb_flush, b, true);
     }
     void* curr = b->free_chain;
     while(curr != NULL) {

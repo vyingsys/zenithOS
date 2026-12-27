@@ -260,7 +260,9 @@ static void* ipi_zalloc(uint64_t size) {
     return p;
 }
 
+static bool initialised = false;
 static int ipi_init(void) {
+    if(__atomic_load_n(&initialised, __ATOMIC_ACQUIRE)) return -EBUSY;
     void* arr = ipi_zalloc(nr_cpu_ids * sizeof(cfd_t));
     if(arr == NULL) {
         printf("\n@f[IPI]: Can not allocate CFD(s)!");
@@ -282,9 +284,16 @@ static int ipi_init(void) {
         cfd[i].csd = cfd_cpu;
         smp_get_percpu(i)->ipi_queue = &queues[i];
     }
-    return irq_register(VEC_IPI_CALL, &ipi_desc);
+    int ret = irq_register(VEC_IPI_CALL, &ipi_desc);
+    if(ret != 0) return ret;
+    __atomic_store_n(&initialised, true, __ATOMIC_RELEASE);
+    return 0;
 }
 postcore_initcall(ipi_init);
+
+bool ipi_ready(void) {
+    return __atomic_load_n(&initialised, __ATOMIC_ACQUIRE);
+}
 
 #ifdef IPI_TEST
     void ipi_stats_get(uint32_t cpu, ipi_stats_t* o) {

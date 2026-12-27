@@ -44,7 +44,7 @@ void kmain(BootInfo* info) {
     if(!mm_init(boot_info())) panic("mm: init failure");
     smp_setup();
     do_initcalls();
-    if(smp_init() < 0) panic("smp: init failure");
+    if(smp_init(boot_info()) < 0) panic("smp: init failure");
     #ifdef BUDDY_STRESS_TEST
         buddy_smp_test();
     #endif

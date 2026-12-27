@@ -28,10 +28,11 @@ typedef struct BootInfo {
     UINT64 CurrPML4Addr;
 
     UINT64 InstalledRamBytes;
+    UINT64 ApTrampolineBase;
     UINT64 KernelPhysBase;
     UINT64 KernelSize;
 
-    void*  UserPhysBase;
+    UINTN*  UserPhysBase;
     UINT64 UserSize;
 
     MemoryModuleInfo* MemoryModules;

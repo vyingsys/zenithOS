@@ -84,6 +84,7 @@ static void DrawInfo(void) {
     ConPrintf("\n@iHighest RAM Address: @t%x", Ctx.Info->MaxRamAddr);
     ConPrintf("\n@iKernel Physical Base: @t%x", Ctx.Info->KernelPhysBase);
     ConPrintf("\n@iKernel Size: @t%x", Ctx.Info->KernelSize);
+    ConPrintf("\n@iAP Trampoline Address: @t%x", Ctx.Info->ApTrampolineBase);
     ConPrintf("\n@iUser Code Physical Base: @t%x", (UINT64)(UINTN)Ctx.Info->UserPhysBase);
     ConPrintf("\n@iUser Code Size: @t%x", Ctx.Info->UserSize);
     ConPrintf("\n@iCurrent PML4: @t%x", Ctx.Info->CurrPML4Addr);

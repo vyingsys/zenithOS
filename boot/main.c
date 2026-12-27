@@ -88,6 +88,13 @@ EFI_STATUS efi_main(EFI_HANDLE ImageHandle, EFI_SYSTEM_TABLE *SystemTable) {
     }
     bootInfo->KernelPhysBase = KernelBase;
     bootInfo->KernelSize = KernelSize;
+    EFI_PHYSICAL_ADDRESS ApTrampolineAddr = 0xFFFFF;
+    Status = uefi_call_wrapper(BS->AllocatePages, 4, AllocateMaxAddress, EfiLoaderData, 1, (EFI_PHYSICAL_ADDRESS*)&ApTrampolineAddr);
+    if(EFI_ERROR(Status)) {
+        ConPrintf("\n@f[LOAD]: Could not allocate AP trampoline!");
+        while(1);
+    }
+    bootInfo->ApTrampolineBase = ApTrampolineAddr;
 
     EFI_MEMORY_DESCRIPTOR* TempMap = NULL;
     UINTN MapSize = 0, MapKey, DescriptorSize;

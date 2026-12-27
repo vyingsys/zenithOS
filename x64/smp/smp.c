@@ -17,6 +17,7 @@
 #include <zos/x64/smp.h>
 #include <zos/paging/stack.h>
 #include <zos/cpumask.h>
+#include <zos/bootInfo.h>
 #ifdef IPI_TEST
     #include <zos/ipi.h>
 #endif
@@ -88,19 +89,20 @@ void ap_main(uint64_t percpu) {
     #endif
 }
 
-int smp_init(void) {
-    printf("\n@s[SMP]: Starting!");
+int smp_init(const BootInfo* info) {
+    uint64_t base = info->ApTrampolineBase;
+    printf("\n@s[SMP]: Starting! Trampoline at: %x", base);
     page_attribute_t attr = {};
     attr.read = true;
     attr.write = true;
     attr.exec = true;
     attr.cache = CACHE_WB;
-    int ret = pt_map(get_fpa_root(), 0x8000, 0x8000, 0x1000, &attr);
+    int ret = pt_map(get_fpa_root(), base, base, 0x1000, &attr);
     if(ret != 0) {
         printf("\n@f[SMP]: Could not map!");
         return -ENOMEM;
     }
-    void* virt = (void*)0x8000;
+    void* virt = (void*)base;
     extern uint8_t _trampoline_bin_start[];
     extern uint8_t _trampoline_bin_end[];
     memcpy(virt, _trampoline_bin_start, _trampoline_bin_end - _trampoline_bin_start);
@@ -148,16 +150,23 @@ int smp_init(void) {
         __asm__ volatile("sfence" ::: "memory");
         lapic_send_ipi(IPI_TARGET_ONE, madt_cpu->apic_id, IPI_MODE_INIT, 0);
         sleep_ms(10);
-        lapic_send_ipi(IPI_TARGET_ONE, madt_cpu->apic_id, IPI_MODE_STARTUP, 0x08);
+        lapic_send_ipi(IPI_TARGET_ONE, madt_cpu->apic_id, IPI_MODE_STARTUP, base >> 12);
         sleep_ms(1);
-        if(!cpu_is_online(cpu)) lapic_send_ipi(IPI_TARGET_ONE, madt_cpu->apic_id, IPI_MODE_STARTUP, 0x08);
+        if(!cpu_is_online(cpu)) lapic_send_ipi(IPI_TARGET_ONE, madt_cpu->apic_id, IPI_MODE_STARTUP, base >> 12);
         uint64_t deadline = timeout_ms(30);
         while(rdtsc() < deadline) {
             if(cpu_is_online(cpu)) break;
             __asm__ volatile("pause");
         }
-        if(!cpu_is_online(cpu)) printf("@f [%u]", cpu_id);
+        if(!cpu_is_online(cpu)) {
+            lapic_send_ipi(IPI_TARGET_ONE, madt_cpu->apic_id, IPI_MODE_INIT, 0);
+            printf("@f [%u]", cpu_id);
+        }
         cpu_id++;
+    }
+    if(pt_unmap(get_fpa_root(), (uint64_t)virt, PAGE_SIZE) != 0) {
+        printf("\n@f[SMP]: Could not unmap!");
+        return -ENOMEM;
     }
     #ifdef IPI_TEST
         ipi_selftest();

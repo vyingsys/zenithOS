@@ -80,8 +80,8 @@ static void DrawGop(void) {
 }
 
 static void DrawInfo(void) {
-    ConPrintf("@iTotal Physical RAM: @t%x", Ctx.Info->TotalPhysRam);
-    ConPrintf("\n@iHighest Physical Address: @t%x", Ctx.Info->MaxPhysicalAddr);
+    ConPrintf("@iInstalled RAM: @t%u MiB", (Ctx.Info->InstalledRamBytes >> 20));
+    ConPrintf("\n@iHighest RAM Address: @t%x", Ctx.Info->MaxRamAddr);
     ConPrintf("\n@iKernel Physical Base: @t%x", Ctx.Info->KernelPhysBase);
     ConPrintf("\n@iKernel Size: @t%x", Ctx.Info->KernelSize);
     ConPrintf("\n@iUser Code Physical Base: @t%x", (UINT64)(UINTN)Ctx.Info->UserPhysBase);
@@ -102,6 +102,8 @@ static void DrawInfo(void) {
             ConPrintf("\n@i Memory Type: @t%x ", Ctx.Info->MemoryModules[i].MemoryType);
             if(Ctx.Info->MemoryModules[i].MemoryType == 0x3) {
                 ConPrintf("@s(DRAM)");
+            } else if(Ctx.Info->MemoryModules[i].MemoryType == 0x07) {
+                ConPrintf("@s(RAM)");
             } else if(Ctx.Info->MemoryModules[i].MemoryType == 0x1A) {
                 ConPrintf("@s(DDR4)");
             } else if(Ctx.Info->MemoryModules[i].MemoryType == 0x22) {

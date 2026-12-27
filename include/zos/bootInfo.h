@@ -24,10 +24,10 @@ typedef struct BootInfo {
     EFI_MEMORY_DESCRIPTOR* MemoryMap;
     UINTN MemoryMapSize;
     UINTN MemoryMapDescriptorSize;
-    UINT64 MaxPhysicalAddr;
+    UINT64 MaxRamAddr;
     UINT64 CurrPML4Addr;
 
-    UINT64 TotalPhysRam;
+    UINT64 InstalledRamBytes;
     UINT64 KernelPhysBase;
     UINT64 KernelSize;
 

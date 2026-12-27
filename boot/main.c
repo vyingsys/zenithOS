@@ -112,8 +112,20 @@ EFI_STATUS efi_main(EFI_HANDLE ImageHandle, EFI_SYSTEM_TABLE *SystemTable) {
             if(desc->NumberOfPages == 0) {
                 continue;
             }
-            if(desc->Type != EfiMemoryMappedIO && desc->Type != EfiMemoryMappedIOPortSpace) {
-                if(end > HighestAddr) HighestAddr = end;
+            switch(desc->Type) {
+                case EfiConventionalMemory:
+                case EfiLoaderCode:
+                case EfiLoaderData:
+                case EfiBootServicesCode:
+                case EfiBootServicesData:
+                case EfiRuntimeServicesCode:
+                case EfiRuntimeServicesData:
+                case EfiACPIReclaimMemory:
+                case EfiACPIMemoryNVS:
+                    if(end > HighestAddr) HighestAddr = end;
+                    break;
+                default:
+                    break;
             }
             if(desc->Type == EfiConventionalMemory || desc->Type == EfiLoaderCode || desc->Type == EfiLoaderData ||
                 desc->Type == EfiBootServicesCode || desc->Type == EfiBootServicesData) {
@@ -154,12 +166,12 @@ EFI_STATUS efi_main(EFI_HANDLE ImageHandle, EFI_SYSTEM_TABLE *SystemTable) {
             ConPrintf("\n@f[MAP]: Could not map framebuffer!");
             while(1);
         }
-        if(bootInfo->TotalPhysRam > HighestAddr) HighestAddr = bootInfo->TotalPhysRam;
     } else {
         ConPrintf("\n@f[MAP]: Could not map memory! TempMap is invalid!");
         while(1);
     }
 
+    bootInfo->MaxRamAddr = HighestAddr;
     TuiMain(bootInfo, Gop, TempMap, MapSize, DescriptorSize);
     uefi_call_wrapper(BS->FreePool, 1, TempMap);
     
@@ -178,7 +190,6 @@ EFI_STATUS efi_main(EFI_HANDLE ImageHandle, EFI_SYSTEM_TABLE *SystemTable) {
     Status = uefi_call_wrapper(BS->GetMemoryMap, 5, &MapSize, MemMap, &MapKey, &DescriptorSize, &DescriptorVersion);
 
     bootInfo->MemoryMap = MemMap;
-    bootInfo->MaxPhysicalAddr = HighestAddr;
     bootInfo->CurrPML4Addr = (UINT64)KernelPML4;
 
     uefi_call_wrapper(BS->SetWatchdogTimer, 4, 0, 0, 0, NULL);

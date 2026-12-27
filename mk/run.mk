@@ -20,11 +20,11 @@ qemu: all
 	@if [ -c /dev/kvm ] && [ -r /dev/kvm ] && [ -w /dev/kvm ] && qemu-system-x86_64 -accel help 2>/dev/null | grep -q '\bkvm\b'; then \
 		echo "[QEMU]: KVM available"; \
 		ACCEL="-enable-kvm"; \
-		CPU_FLAGS="host,phys-bits=39,host-phys-bits=off"; \
+		CPU_FLAGS="host"; \
 	else \
 		echo "[QEMU]: KVM not available, using TCG"; \
 		ACCEL="-accel tcg,thread=multi"; \
-		CPU_FLAGS="max,phys-bits=39"; \
+		CPU_FLAGS="max"; \
 	fi; \
 	qemu-system-x86_64 \
 		$$ACCEL \

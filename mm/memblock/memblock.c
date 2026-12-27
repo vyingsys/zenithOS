@@ -221,13 +221,27 @@ static void memblock_add_from_efi(BootInfo* info) {
         uint64_t base = desc->PhysicalStart;
         uint64_t size = desc->NumberOfPages * 4096;
         uint64_t region = base + size;
-        if(region > highest_addr) highest_addr = region;
+        switch(desc->Type) {
+            case EfiConventionalMemory:
+            case EfiLoaderCode:
+            case EfiLoaderData:
+            case EfiBootServicesCode:
+            case EfiBootServicesData:
+            case EfiRuntimeServicesCode:
+            case EfiRuntimeServicesData:
+            case EfiACPIReclaimMemory:
+            case EfiACPIMemoryNVS:
+                if(region > highest_addr) highest_addr = region;
+                break;
+            default:
+                break;
+        }
         if(desc->Type == EfiConventionalMemory) {
             add_memory_region(base, size, "RAM");
         }
     }
-    if(info->MaxPhysicalAddr != highest_addr) printf("\n@w[MEM]: Mismatch between alleged highest address and calculated address: %x != %x",
-        info->MaxPhysicalAddr, highest_addr);
+    if(info->MaxRamAddr != highest_addr) printf("\n@w[MEM]: Mismatch between alleged highest address and calculated address: %x != %x",
+        info->MaxRamAddr, highest_addr);
     g_memblock.max_pfn = highest_addr / PAGE_SIZE;
 }
 

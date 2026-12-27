@@ -90,7 +90,7 @@ EFI_STATUS SmbiosParseMemoryInfo(EFI_SYSTEM_TABLE* SystemTable, BootInfo* bootIn
         return EFI_OUT_OF_RESOURCES;
     }
     CopyMem(ModulesArray, mods, count * sizeof(MemoryModuleInfo));
-    bootInfo->TotalPhysRam = totalMB * 1024 * 1024;
+    bootInfo->InstalledRamBytes = totalMB * 1024 * 1024;
     bootInfo->MemoryModules = ModulesArray;
     bootInfo->MemoryModuleCount = count;
     ConPrintf("\n@s[SMBIOS]: Detected RAM: %u MB", totalMB);

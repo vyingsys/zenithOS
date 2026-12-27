@@ -9,6 +9,7 @@
 #include <zos/bootInfo.h>
 #include <zos/paging/pat.h>
 #include <zos/paging/mmio.h>
+#include <zos/paging/stack.h>
 #include <zos/mm/efi_mmap.h>
 #include <zos/sys/error.h>
 #include "fpa.h"
@@ -250,6 +251,7 @@ bool fpa_takeover(const BootInfo* info) {
     buddy_donate((old_pml4 & PTE_ADDR_MASK), (old_pml4 & PTE_ADDR_MASK) + PAGE_SIZE);
     if(vma_init() < 0) return false;
     if(mmio_init() < 0) return false;
+    if(stack_guard_init() < 0) return false;
     #ifdef FPA_SELFTEST
         fpa_selftest();
     #endif

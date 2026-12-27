@@ -19,7 +19,9 @@ KERNEL_CFLAGS = -ffreestanding -mno-red-zone -fno-stack-protector -fno-pic \
                 -mno-mmx -mno-sse3 -mno-ssse3 -mno-sse4 -mno-sse4.1 -mno-sse4.2 \
                 -mno-avx -mno-avx2 -mgeneral-regs-only -fno-builtin \
 				-fno-pie -fno-asynchronous-unwind-tables \
-				-fno-strict-aliasing -fno-omit-frame-pointer $(CONFIG_CFLAGS)
+				-fno-strict-aliasing -fno-omit-frame-pointer \
+				-fstack-clash-protection -Wframe-larger-than=2048\
+				$(CONFIG_CFLAGS)
 KERNEL_LDFLAGS = -nostdlib -T linker.ld -z max-page-size=0x1000 -z norelro
 
 $(KERNEL_TARGET): $(KERNEL_OBJS)

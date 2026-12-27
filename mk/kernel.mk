@@ -22,7 +22,7 @@ KERNEL_CFLAGS = -ffreestanding -mno-red-zone -fno-stack-protector -fno-pic \
 				-fno-strict-aliasing -fno-omit-frame-pointer \
 				-fstack-clash-protection -Wframe-larger-than=2048\
 				$(CONFIG_CFLAGS)
-KERNEL_LDFLAGS = -nostdlib -T linker.ld -z max-page-size=0x1000 -z norelro
+KERNEL_LDFLAGS = -nostdlib -T linker.ld -z max-page-size=0x1000 -z norelro --orphan-handling=warn
 
 $(KERNEL_TARGET): $(KERNEL_OBJS)
 	@mkdir -p $(@D)

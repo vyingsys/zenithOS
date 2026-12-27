@@ -61,8 +61,20 @@ static void build_map(const BootInfo* info) {
 static void build_kernel_map(const BootInfo* info) {
     extern char _kernel_vma[];
     extern char _kernel_vma_end[];
+    extern char _kernel_text[];
+    extern char _kernel_text_end[];
+    extern char _kernel_rodata[];
+    extern char _kernel_rodata_end[];
+    extern char _kernel_data[];
+    extern char _kernel_data_end[];
     uint64_t kvma = PAGE_ALIGN((uint64_t)_kernel_vma);
     uint64_t kvma_end = PAGE_ALIGN_UP((uint64_t)_kernel_vma_end);
+    uint64_t ktext = PAGE_ALIGN((uint64_t)_kernel_text);
+    uint64_t ktext_end = PAGE_ALIGN_UP((uint64_t)_kernel_text_end);
+    uint64_t krodata = PAGE_ALIGN((uint64_t)_kernel_rodata);
+    uint64_t krodata_end = PAGE_ALIGN_UP((uint64_t)_kernel_rodata_end);
+    uint64_t kdata = PAGE_ALIGN((uint64_t)_kernel_data);
+    uint64_t kdata_end = PAGE_ALIGN_UP((uint64_t)_kernel_data_end);
     uint64_t kernel_size = kvma_end - kvma;
     uint64_t pages_needed = kernel_size / PAGE_SIZE;
     uint64_t pages_loaded = PAGE_ALIGN_UP(info->KernelSize) / PAGE_SIZE;
@@ -71,12 +83,19 @@ static void build_kernel_map(const BootInfo* info) {
     }
     page_attribute_t attr = {0};
     attr.read = true;
-    attr.write = true;
-    attr.exec = true;
-    attr.user = false;
-    attr.global = false;
     attr.cache = CACHE_WB;
-    if(pt_map(get_fpa_root(), kvma, info->KernelPhysBase, kernel_size, &attr) < 0) panic("fpa: fail on map");
+    /* .text */
+    attr.write = false;
+    attr.exec = true;
+    if(pt_map(get_fpa_root(), ktext, info->KernelPhysBase + (ktext - kvma), ktext_end - ktext, &attr) < 0) panic("fpa: fail on kernel .text map");
+    /* .rodata */
+    attr.write = false;
+    attr.exec = false;
+    if(pt_map(get_fpa_root(), krodata, info->KernelPhysBase + (krodata - kvma), krodata_end - krodata, &attr) < 0) panic("fpa: fail on kernel .rodata map");
+    /* .data */
+    attr.write = true;
+    attr.exec = false;
+    if(pt_map(get_fpa_root(), kdata, info->KernelPhysBase + (kdata - kvma), kdata_end - kdata, &attr) < 0) panic("fpa: fail on kernel .data map");
 }
 
 #ifdef FPA_SELFTEST

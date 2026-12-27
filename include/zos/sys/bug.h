@@ -18,7 +18,7 @@ struct bug_entry {
 #define __BUG_FLAGS(fl)                                      \
     asm volatile(                                            \
         "1: ud2\n"                                           \
-        ".pushsection __bug_table, \"aw\"\n"                 \
+        ".pushsection __bug_table, \"a\"\n"                 \
         "2: .long 1b - .\n"                                  \
         "   .long %c0 - .\n"                                 \
         "   .word %c1\n"                                     \

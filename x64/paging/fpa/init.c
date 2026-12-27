@@ -64,11 +64,11 @@ static void build_kernel_map(const BootInfo* info) {
     uint64_t kvma = PAGE_ALIGN((uint64_t)_kernel_vma);
     uint64_t kvma_end = PAGE_ALIGN_UP((uint64_t)_kernel_vma_end);
     uint64_t kernel_size = kvma_end - kvma;
-	uint64_t pages_needed = kernel_size / PAGE_SIZE;
-	uint64_t pages_loaded = PAGE_ALIGN_UP(info->KernelSize) / PAGE_SIZE;
-	if(pages_loaded < pages_needed) {
-		panic("early page: mismatch between loaded and linked kernel size");
-	}
+    uint64_t pages_needed = kernel_size / PAGE_SIZE;
+    uint64_t pages_loaded = PAGE_ALIGN_UP(info->KernelSize) / PAGE_SIZE;
+    if(pages_loaded < pages_needed) {
+        panic("early page: mismatch between loaded and linked kernel size");
+    }
     page_attribute_t attr = {0};
     attr.read = true;
     attr.write = true;

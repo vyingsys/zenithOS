@@ -107,12 +107,12 @@ static void build_kernel_map(page_table_t* pml4, BootInfo* info) {
     uint64_t kvma = PAGE_ALIGN((uint64_t)_kernel_vma);
     uint64_t kvma_end = PAGE_ALIGN_UP((uint64_t)_kernel_vma_end);
     uint64_t kernel_size = kvma_end - kvma;
-	uint64_t kernel_size_4kb = PAGE_ALIGN_UP(kernel_size);
-	uint64_t pages_needed = kernel_size_4kb / PAGE_SIZE;
-	uint64_t pages_loaded = PAGE_ALIGN_UP(info->KernelSize) / PAGE_SIZE;
-	if(pages_loaded < pages_needed) {
-		panic("early page: mismatch between loaded and linked kernel size");
-	}
+    uint64_t kernel_size_4kb = PAGE_ALIGN_UP(kernel_size);
+    uint64_t pages_needed = kernel_size_4kb / PAGE_SIZE;
+    uint64_t pages_loaded = PAGE_ALIGN_UP(info->KernelSize) / PAGE_SIZE;
+    if(pages_loaded < pages_needed) {
+        panic("early page: mismatch between loaded and linked kernel size");
+    }
     uint64_t off = kvma - info->KernelPhysBase;
     for(uint64_t curr = 0; curr < kernel_size_4kb; curr += PAGE_SIZE) {
         map_4kb(pml4, info->KernelPhysBase + curr, PG_PRESENT | PG_WRITABLE, off);

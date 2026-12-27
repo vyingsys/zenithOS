@@ -161,14 +161,13 @@ make FPA_SELFTEST=true IPI_TEST=true
 
 ## Roadmap
 
-In progress: reclaiming boot services and ACPI reclaimable memory
+In progress: ACPI expansion.
 
 Later, in no fixed order: 
 
 - PCIe, followed by USB (xHCI), NVMe and a filesystem;
 - kernel threads and a scheduler;
-- user space and synchronisation primitives;
-- ACPI expansion.
+- user space and synchronisation primitives.
 
 ## License
 

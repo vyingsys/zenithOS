@@ -138,3 +138,171 @@ void slub_pool_release(void) {
     cache_pool = NULL;
     buddy_free(pool, cache_pool_order);
 }
+
+#ifdef SLUB_STRESS_TEST
+    static bool check_slab(kmem_cache_t* cache, page_t* page) {
+        uint64_t pfn = page_to_pfn(page);
+        uint64_t max_pfn = get_max_pfn();
+        if(pfn >= max_pfn) {
+            printf("\n@f[SLUB]: Page %x exceeds max PFN of %x", pfn, max_pfn);
+            return false;
+        }
+        void* page_virt = PFN2V(pfn);
+        if(!PageSlab(page)) {
+            printf("\n@f[SLUB]: Page %x PFN is not owned by SLUB", pfn);
+            return false;
+        }
+        slub_state_t state = slub_state_load(page);
+        if(state.cache_id != slub_cache_id(cache)) {
+            printf("\n@f[SLUB]: Cache incoherency: Page %x PFN is not owned by cache %s (%x OWNER vs %x GIVEN CACHE)",
+                pfn, cache->name, state.cache_id, slub_cache_id(cache));
+            return false;
+        }
+        void* obj = page_virt + state.freelist;
+        if(state.freelist == SLUB_OFFSET_END) {
+            obj = SLUB_FREELIST_END;
+        }
+        uint64_t n = 0;
+        while(obj != SLUB_FREELIST_END) {
+            uint64_t off = (uintptr_t)obj - (uintptr_t)page_virt;
+            if(off >= cache->objs_per_slab * cache->obj_stride) {
+                printf("\n@f[SLUB]: Off is more than slab's end");
+                return false;
+            }
+            n++;
+            if(n > cache->objs_per_slab) {
+                printf("\n@f[SLUB]: More objects than reported amount");
+                return false;
+            }
+            if(off % cache->obj_stride != 0) {
+                printf("\n@f[SLUB]: Off is not a multiple of %x (%x)", cache->obj_stride, off);
+                return false;
+            }
+            slub_check_free_obj(cache, obj);
+            obj = *(void**)(obj + cache->freeptr_offset);
+        }
+        if(n != (uint64_t)cache->objs_per_slab - (uint64_t)state.inuse) {
+            printf("\n@f[SLUB]: Free objects and reported amount of free objects are not the same");
+            return false;
+        }
+        return true;
+    }
+
+    void slub_audit(kmem_cache_t* cache) {
+        uint64_t rflags = spin_irqsave(&cache->lock);
+        page_t* prev = NULL;
+        uint64_t max_pfn = get_max_pfn();
+        for(page_t* page = cache->full; page != NULL; page = page->slub.next) {
+            uint64_t pfn = page_to_pfn(page);
+            if(pfn >= max_pfn) {
+                printf("\n@f[SLUB]: Page %x exceeds max PFN of %x", pfn, max_pfn);
+                goto fail;
+            }
+            if(page->slub.prev != prev) {
+                printf("\n@f[SLUB]: Page %x has different prev", pfn);
+                goto fail;
+            }
+            if(!check_slab(cache, page)) {
+                goto fail;
+            }
+            slub_state_t st = slub_state_load(page);
+            if(st.frozen) {
+                printf("\n@f[SLUB]: Incoherent page %x frozen state", pfn);
+                goto fail;
+            }
+            if(st.inuse != cache->objs_per_slab) {
+                printf("\n@f[SLUB]: Incoherent inuse count for slab type full");
+                goto fail;
+            }
+            if(st.freelist != SLUB_OFFSET_END) {
+                printf("\n@f[SLUB]: Freelist is not the end");
+                goto fail;
+            }
+            prev = page;
+        }
+        prev = NULL;
+        for(page_t* page = cache->partial; page != NULL; page = page->slub.next) {
+            uint64_t pfn = page_to_pfn(page);
+            if(pfn >= max_pfn) {
+                printf("\n@f[SLUB]: Page %x exceeds max PFN of %x", pfn, max_pfn);
+                goto fail;
+            }
+            if(page->slub.prev != prev) {
+                printf("\n@f[SLUB]: Page %x has different prev", pfn);
+                goto fail;
+            }
+            if(!check_slab(cache, page)) {
+                goto fail;
+            }
+            slub_state_t st = slub_state_load(page);
+            if(st.frozen) {
+                printf("\n@f[SLUB]: Incoherent page %x frozen state", pfn);
+                goto fail;
+            }
+            if(st.inuse == 0 || st.inuse >= cache->objs_per_slab) {
+                printf("\n@f[SLUB]: Incoherent inuse count for slab type partial");
+                goto fail;
+            }
+            prev = page;
+        }
+        prev = NULL;
+        uint64_t nfree = 0;
+        for(page_t* page = cache->free; page != NULL; page = page->slub.next) {
+            uint64_t pfn = page_to_pfn(page);
+            if(pfn >= max_pfn) {
+                printf("\n@f[SLUB]: Page %x exceeds max PFN of %x", pfn, max_pfn);
+                goto fail;
+            }
+            if(page->slub.prev != prev) {
+                printf("\n@f[SLUB]: Page %x has different prev", pfn);
+                goto fail;
+            }
+            if(!check_slab(cache, page)) {
+                goto fail;
+            }
+            slub_state_t st = slub_state_load(page);
+            if(st.frozen) {
+                printf("\n@f[SLUB]: Incoherent page %x frozen state", pfn);
+                goto fail;
+            }
+            if(st.inuse != 0) {
+                printf("\n@f[SLUB]: Incoherent inuse count for type");
+                goto fail;
+            }
+            nfree++;
+            prev = page;
+        }
+        if(nfree != cache->free_count) {
+            printf("\n@f[SLUB]: Amount of free objects is different from registered amount (%x vs %x)", nfree, cache->free_count);
+            goto fail;
+        }
+        if(nfree > SLUB_FREE_POOL_CAP) {
+            printf("\n@f[SLUB]: Amount of free objects exceeds cap (%x vs %x)", nfree, SLUB_FREE_POOL_CAP);
+            goto fail;
+        }
+        for(uint32_t i = 0; i < nr_cpu_ids; i++) {
+            page_t* page = cache->cpu_slab[i];
+            if(page == NULL) continue;
+            if(!check_slab(cache, page)) {
+                printf("\n@f[SLUB]: CPU %d", (int64_t)i);
+                goto fail;
+            }
+            slub_state_t st = slub_state_load(page);
+            if(st.frozen != 1) {
+                printf("\n@f[SLUB]: CPU %d owned slab is not frozen", (int64_t)i);
+                goto fail;
+            }
+            if(page->slub.prev != NULL || page->slub.next != NULL) {
+                printf("\n@f[SLUB]: Frozen slab is linked");
+                goto fail;
+            }
+        }
+        spin_irqrestore(&cache->lock, rflags);
+        return;
+
+        fail:
+            spin_irqrestore(&cache->lock, rflags);
+            printf("\n@f[CACHE]: Name: %s", cache->name);
+            panic("slub: audit fail");
+    }
+#endif

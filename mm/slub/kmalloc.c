@@ -48,3 +48,11 @@ void kfree(void *ptr) {
     page_t *page = slub_ptr_to_page(ptr);
     kmem_cache_free(slub_cache_by_id(slub_state_load(page).cache_id), ptr);
 }
+
+#ifdef SLUB_STRESS_TEST
+    void kmalloc_audit(void) {
+        for(uint32_t i = 0; i < KMALLOC_CACHE_COUNT; i++) {
+            slub_audit(kmalloc_caches[i]);
+        }
+    }
+#endif

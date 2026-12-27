@@ -30,5 +30,8 @@ uint16_t kmem_cache_objs_per_slab(struct kmem_cache* cache);
 void kfree(void* ptr);
 void* kmalloc(size_t size);
 int slub_init_global(void);
+#ifdef SLUB_STRESS_TEST
+    void slub_smp_test(void);
+#endif
 
 #endif

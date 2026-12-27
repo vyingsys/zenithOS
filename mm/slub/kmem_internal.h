@@ -107,5 +107,9 @@ void slub_pool_release(void);
 page_t *slub_slab_create(kmem_cache_t *cache);
 void slub_slab_destroy(kmem_cache_t *cache, page_t *page);
 page_t *slub_ptr_to_page(void *ptr);
+#ifdef SLUB_STRESS_TEST
+    void slub_audit(kmem_cache_t* cache);
+    void kmalloc_audit(void);
+#endif
 
 #endif

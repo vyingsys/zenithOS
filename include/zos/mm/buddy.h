@@ -25,6 +25,10 @@ static inline uint8_t get_order(uint64_t size) {
     return order;
 }
 
+static inline uint64_t get_size(uint8_t order) {
+    return ((uint64_t)PAGE_SIZE << order);
+}
+
 #ifdef BUDDY_STRESS_TEST
     void buddy_smp_test(void);
 #endif

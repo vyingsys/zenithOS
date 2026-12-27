@@ -3,6 +3,7 @@
 #include <zos/string.h>
 #include <zos/panic.h>
 #include <zos/fb.h>
+#include <zos/mm/page.h>
 #include <zos/mm/buddy.h>
 #include <zos/spinlock.h>
 #include <zos/compile/limits.h>
@@ -19,15 +20,54 @@
 #include <stddef.h>
 #include <stdbool.h>
 
+static uint64_t reclaimed = 0;
+
+static void reclaim_mem(uint64_t start, uint64_t size) {
+    uint64_t start_pfn = PHYS2PFN(start);
+    uint64_t size_pfn = PHYS2PFN(size);
+    for(uint64_t i = 0; i < size_pfn; i++) {
+        page_t* page = pfn_to_page(start_pfn + i);
+        page->type = PGTP_RAM;
+    }
+    buddy_donate(start, start + size);
+    reclaimed += size;
+}
+
+static void reclaim_parse(const BootInfo* info) {
+    efi_mmap_t mmap;
+    efi_mmap_init(&mmap, info->MemoryMap, info->MemoryMapSize, info->MemoryMapDescriptorSize);
+    for_each_efi_desc(&mmap, desc) {
+        uint64_t base = desc->PhysicalStart;
+        uint64_t size = desc->NumberOfPages * PAGE_SIZE;
+        EFI_MEMORY_TYPE type = desc->Type;
+        switch(type) {
+            case EfiBootServicesCode:
+            case EfiBootServicesData: {
+                if(base == 0) {
+                    base += PAGE_SIZE;
+                    size -= PAGE_SIZE;
+                    if(size == 0) break;
+                }
+                reclaim_mem(base, size);
+                break;
+            }
+            default:
+                break;
+        }
+    }
+}
+
 static void build_map(const BootInfo* info) {
     efi_mmap_t mmap;
     efi_mmap_init(&mmap, info->MemoryMap, info->MemoryMapSize, info->MemoryMapDescriptorSize);
     page_attribute_t attr = {0};
     for_each_efi_desc(&mmap, desc) {
         uint64_t base = desc->PhysicalStart;
-        uint64_t size = desc->NumberOfPages * 4096;
+        uint64_t size = desc->NumberOfPages * PAGE_SIZE;
         EFI_MEMORY_TYPE type = desc->Type;
         switch(type) {
+            case EfiBootServicesCode:
+            case EfiBootServicesData:
             case EfiConventionalMemory: {
                 attr.read = true;
                 attr.write = true;
@@ -218,7 +258,6 @@ bool fpa_takeover(const BootInfo* info) {
     spin_init(&get_fpa_root()->lock);
     uint64_t old_pml4;
     __asm__ volatile("mov %%cr3, %0" : "=r"(old_pml4) :: "memory");
-
     void* pml4_new_virt = buddy_alloc(0, ZONE_DMA32);
     if(pml4_new_virt == NULL) {
         printf("\n@f[FPA]: Could not allocate new PML4!");
@@ -226,7 +265,7 @@ bool fpa_takeover(const BootInfo* info) {
     }
     memset(pml4_new_virt, 0, PAGE_SIZE);
     page_table_t* pml4 = (page_table_t*)pml4_new_virt;
-    get_fpa_root()->pml4 = pml4;
+    get_fpa_root()->pml4 = pml4; /* le funzioni del core, quindi `pt_*`, possono essere utilizzate da questo punto in poi */
     build_kernel_map(info);
     build_map(info);
     for(uint32_t i = 256; i < 512; i++) {
@@ -240,6 +279,7 @@ bool fpa_takeover(const BootInfo* info) {
     }
     uint64_t pml4_phys = V2P_ADDR(pml4);
     __asm__ volatile("mov %0, %%cr3" :: "r"(pml4_phys) : "memory");
+    reclaim_parse(info);
     page_table_t* ex_pml4 = (page_table_t*)P2V_ADDR(old_pml4 & PTE_ADDR_MASK);
     for(uint64_t i = 0; i < 512; i++) {
         if(PTE_IS_PRESENT(ex_pml4->entries[i])) {
@@ -274,6 +314,6 @@ bool fpa_takeover(const BootInfo* info) {
     #ifdef FPA_SELFTEST
         fpa_selftest();
     #endif
-    printf("\n@s[FPA]: Initiliased");
+    printf("\n@s[FPA]: Initiliased | Reclaimed: %x pages", reclaimed / PAGE_SIZE);
     return true;
 }

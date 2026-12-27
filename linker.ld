@@ -12,7 +12,7 @@ SECTIONS
     }
 
     .rodata : ALIGN(4096) {
-        _rodata_kernel = .;
+        _kernel_rodata = .;
         *(.rodata .rodata.*)
     }
     .initcalls : ALIGN(8) {
@@ -27,7 +27,7 @@ SECTIONS
         KEEP(*(.initcall7.init))
         __initcall_end = .;
     }
-    _rodata_kernel_end = .;
+    _kernel_rodata_end = .;
 
     .data : ALIGN(4096) {
         *(.data .data.*)

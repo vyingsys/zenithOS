@@ -9,8 +9,6 @@
 #include <stdint.h>
 #include <stddef.h>
 
-extern void syscall_entry(void);
-
 #define EFER_SCE (1ULL << 0)
 #define EFER_NXE (1ULL << 11)
 

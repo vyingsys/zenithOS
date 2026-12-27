@@ -17,23 +17,23 @@ not meant for general use.
 ## Current state
 
 
-| Area            | Implemented                                                               |
-| --------------- | ------------------------------------------------------------------------- |
-| Boot            | UEFI bootloader with ELF kernel loading                                   |
-| Physical memory | memblock, zoned buddy allocator, SLUB allocator with per-CPU slabs        |
-| Virtual memory  | kernel paging, MMIO mappings with selectable cache types (PAT)            |
-| TLB             | per-operation batching of invalidations and table frees; local flush only |
-| CPU             | GDT, TSS with dedicated stacks for double fault and NMI, IDT              |
-| SMP             | application processor startup, per-CPU data                               |
-| Exceptions      | register dump, page fault decoding, kernel panic that stops all CPUs      |
-| ACPI            | RSDP and XSDT, MADT and HPET tables                                       |
-| Interrupts      | legacy PIC masked, local APIC (xAPIC and x2APIC), I/O APIC                |
-| IPIs            | remote function calls: synchronous, asynchronous and multicast            |
-| Timers          | HPET delays, calibrated periodic local APIC timer, TSC timeouts, RTC      |
-| Console         | framebuffer text output with two selectable fonts                         |
+| Area            | Implemented |
+| --------------- | ---------------------------------------------------------------------------------------------- |
+| Boot | UEFI bootloader with ELF kernel loading |
+| Physical memory | memblock, zoned buddy allocator, SLUB allocator with per-CPU slabs |
+| Virtual memory | kernel paging, MMIO mappings with selectable cache types (PAT), allocator for kernel stacks with guard pages |
+| TLB | per-operation batching of invalidations and table frees; remote shootdown through IPIs |
+| CPU | GDT, TSS with dedicated stacks for double fault and NMI, IDT |
+| SMP | application processor startup, per-CPU data |
+| Exceptions | register dump, page fault decoding, kernel panic that stops all CPUs |
+| ACPI | RSDP and XSDT, MADT and HPET tables |
+| Interrupts | legacy PIC masked, local APIC (xAPIC and x2APIC), I/O APIC |
+| IPIs | remote function calls: synchronous, asynchronous and multicast |
+| Timers | HPET delays, calibrated periodic local APIC timer, TSC timeouts, RTC |
+| Console | framebuffer text output with two selectable fonts |
 
-Not yet implemented: remote TLB shootdown, scheduler, user space, PCIe,
-storage and filesystems.
+Not yet implemented: scheduler, user space, PCIe, storage
+and filesystems.
 
 ## Requirements
 
@@ -83,13 +83,13 @@ takes precedence over `build.conf`, which takes precedence over the defaults.
 | `FONT`           | `vga`, `8x8`    | `vga`   | font used by the framebuffer console                |
 | `HFMT`           | `A`, `a`        | `A`     | hex format used by numfmt                           |
 | `MAX_CPUS`       | 2 to 24         | 16      | maximum number of software supported CPUs           |
-| `FPA_SELFTEST`   | `true`, `false` | `false` | enables`fpa_selftest`                               |
-| `IPI_TEST`       | `true`, `false` | `false` | enables`ipi_selftest`; requires `MAX_CPUS` >= 2     |
+| `FPA_SELFTEST`   | `true`, `false` | `false` | enables `fpa_selftest`                              |
+| `IPI_TEST`       | `true`, `false` | `false` | enables `ipi_selftest`; requires `MAX_CPUS` >= 2    |
 | `IPI_TEST_PANIC` | 0 to 13         | 0       | panic scenario to force (0: no panic)               |
-| `MEMBLOCK_DEBUG` | `true`, `false` | `false` | enables`VERBOSE_MEMBLOCK_OUTPUT`                    |
+| `MEMBLOCK_DEBUG` | `true`, `false` | `false` | enables `VERBOSE_MEMBLOCK_OUTPUT`                   |
 | `LOCK_STATS`     | `true`, `false` | `false` | adds statistics to locks                            |
-| `BUDDY_STRESS`   | `true`, `false` | `false` | enables`buddy_smp_test`; requires `LOCK_STATS=true` |
-| `SLUB_STRESS`    | `true`, `false` | `false` | enables`slub_smp_test`; requires `LOCK_STATS=true`  |
+| `BUDDY_STRESS`   | `true`, `false` | `false` | enables `buddy_smp_test`; requires `LOCK_STATS=true`|
+| `SLUB_STRESS`    | `true`, `false` | `false` | enables `slub_smp_test`; requires `LOCK_STATS=true` |
 
 ```sh
 make FONT=8x8 HFMT=a
@@ -161,20 +161,13 @@ make FPA_SELFTEST=true IPI_TEST=true
 
 ## Roadmap
 
-In progress: making the memory management code safe for multiple
-processors (TLB shootdown through IPIs, locks never held while waiting on
-another processor).
-
-Next:
-
-- W^X for the kernel image and the direct map;
-- guard pages for kernel stacks;
-- kernel threads and a scheduler.
+In progress: W^X for the kernel image and the direct map.
 
 Later, in no fixed order:
 
 - reclaiming boot services and ACPI reclaimable memory;
 - PCIe, followed by USB (xHCI), NVMe and a filesystem;
+- kernel threads and a scheduler;
 - user space and synchronisation primitives;
 - ACPI expansion.
 

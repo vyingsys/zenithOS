@@ -61,6 +61,8 @@ long64_entry:
     mov eax, [trampoline_efer]
     wrmsr
     mov rax, [trampoline_entry]
+    xor ebp, ebp
+    push 0
     jmp rax
 
 align 8

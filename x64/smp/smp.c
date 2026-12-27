@@ -15,6 +15,7 @@
 #include "../paging/fpa/core.h"
 #include <zos/paging/pat.h>
 #include <zos/x64/smp.h>
+#include <zos/paging/stack.h>
 #include <zos/cpumask.h>
 #ifdef IPI_TEST
     #include <zos/ipi.h>
@@ -134,14 +135,12 @@ int smp_init(void) {
         cpu->self = cpu;
         cpu->cpu_id = cpu_id;
         cpu->apic_id = madt_cpu->apic_id;
-        void* stack = buddy_alloc(4, ZONE_NORMAL);
-        if(stack == NULL) {
+        void* stack_top = stack_alloc(3);
+        if(stack_top == NULL) {
             printf("\n@f[SMP]: Could not allocate stack for CPU %u", cpu_id);
             return -ENOMEM;
         }
-        memset(stack, 0, 64 * 1024);
-        uint64_t stack_top = (uint64_t)stack + 64 * 1024;
-        cpu->kernel_rsp = stack_top;
+        cpu->kernel_rsp = (uint64_t)stack_top;
         cpu->user_rsp_stack = 0;
         mailbox->stack = cpu->kernel_rsp;
         mailbox->percpu = (uint64_t)cpu;

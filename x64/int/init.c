@@ -9,6 +9,7 @@
 #include <zos/mm/buddy.h>
 #include <zos/string.h>
 #include <zos/sys/error.h>
+#include <zos/paging/stack.h>
 #include "gdt.h"
 #include "tss.h"
 #include "pic.h"
@@ -37,20 +38,29 @@ void interrupts_init(percpu_t* cpu) {
     cpu_setup(cpu);
 }
 
+#define IST_COUNT 4
+#define IST_ORDER 1
+_Static_assert((PAGE_SIZE << IST_ORDER) == IST_STACK_SIZE, "IST order mismatch");
+
 int interrupts_prepare_ap(percpu_t *cpu) {
-    void* ist = buddy_alloc(3, ZONE_NORMAL);
-    if(ist == NULL) return -ENOMEM;
     void* gdt_addr = buddy_alloc(0, ZONE_NORMAL);
     if(gdt_addr == NULL) {
-        buddy_free(ist, 3);
         return -ENOMEM;
     }
     memset(gdt_addr, 0, PAGE_SIZE);
     gdt_table_t* gdt = (gdt_table_t*)gdt_addr;
     tss_t* tss = (tss_t*)((uint64_t)gdt_addr + sizeof(gdt_table_t));
+    for(int i = 0; i < IST_COUNT; i++) {
+        void* top = stack_alloc(IST_ORDER);
+        if(top == NULL) {
+            while(--i >= 0) stack_free((void*)tss->ist[i]);
+            buddy_free(gdt_addr, 0);
+            return -ENOMEM;
+        }
+        tss->ist[i] = (uint64_t)top;
+    }
     cpu->gdt = gdt;
     cpu->tss = tss;
-    tss_set_ist(tss, ist);
     return 0;
 }
 

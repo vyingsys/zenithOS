@@ -129,14 +129,12 @@ EFI_STATUS efi_main(EFI_HANDLE ImageHandle, EFI_SYSTEM_TABLE *SystemTable) {
                         continue;
                     }
                     if(EFI_ERROR(MapRange(KernelPML4, base_2m, end_2m, 0x83))) {
-                        // DrawString(Gop, "Could not map memory", 0, 0, 0xFF0000, 0x000000, 2);
                         ConPrintf("\n@f[MAP]: Could not map memory!");
                         while(1);
                     }
                     if(base < base_2m) {
                         for(UINT64 i = base; i < base_2m; i += PAGE_SIZE) {
                             if(EFI_ERROR(MapPage(KernelPML4, i, i, 0x3))) {
-                                // DrawString(Gop, "Could not map memory", 0, 0, 0xFF0000, 0x000000, 2);
                                 ConPrintf("\n@f[MAP]: Could not map memory!");
                                 while(1);
                             }
@@ -145,7 +143,6 @@ EFI_STATUS efi_main(EFI_HANDLE ImageHandle, EFI_SYSTEM_TABLE *SystemTable) {
                     if(end > end_2m) {
                         for(UINT64 i = end_2m; i < end; i += PAGE_SIZE) {
                             if(EFI_ERROR(MapPage(KernelPML4, i, i, 0x3))) {
-                                // DrawString(Gop, "Could not map memory", 0, 0, 0xFF0000, 0x000000, 2);
                                 ConPrintf("\n@f[MAP]: Could not map memory!");
                                 while(1);
                             }
@@ -193,7 +190,6 @@ EFI_STATUS efi_main(EFI_HANDLE ImageHandle, EFI_SYSTEM_TABLE *SystemTable) {
         Status = uefi_call_wrapper(BS->ExitBootServices, 2, ImageHandle, MapKey);
     }
     if(EFI_ERROR(Status)) {
-        // DrawString(Gop, "Could not load kernel", 0, 0, 0xFF0000, 0x000000, 2);
         ConPrintf("\n@f[MAP]: Failure on getting final MemoryMap! FATAL!");
         while(1);
     }

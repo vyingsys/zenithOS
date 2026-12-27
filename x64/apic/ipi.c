@@ -81,13 +81,16 @@ static bool ipi_push(percpu_t* dest, csd_t* csd) {
 static void ipi_send(percpu_t* dest) {
     int ret = -EIO;
     uint8_t i = 0;
+    #ifdef IPI_TEST
+        __atomic_fetch_add(&dest->ipi_queue->ipis_sent, 1, __ATOMIC_RELAXED);
+    #endif
     for(; (i < 7) && (ret != 0); i++) {
         ret = lapic_send_ipi(IPI_TARGET_ONE, dest->apic_id, IPI_MODE_FIXED, VEC_IPI_CALL);
     }
-    #ifdef IPI_TEST
-        if(ret == 0) __atomic_fetch_add(&dest->ipi_queue->ipis_sent, 1, __ATOMIC_RELAXED);
-    #endif
     if(ret != 0) {
+        #ifdef IPI_TEST
+            if(ret != 0) __atomic_fetch_sub(&dest->ipi_queue->ipis_sent, 1, __ATOMIC_RELAXED);
+        #endif
         printf("\n@f[IPI]: Could not send IPI - %u -> %u\n ret: %d\n Attempt: %u", get_percpu()->cpu_id, dest->cpu_id, (int64_t)ret, i);
         panic("ipi: fail on send");
     }

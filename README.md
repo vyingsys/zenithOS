@@ -24,15 +24,16 @@ not meant for general use.
 | Virtual memory  | kernel paging, MMIO mappings with selectable cache types (PAT)            |
 | TLB             | per-operation batching of invalidations and table frees; local flush only |
 | CPU             | GDT, TSS with dedicated stacks for double fault and NMI, IDT              |
-| Exceptions      | register dump, page fault decoding, kernel panic                          |
+| SMP             | application processor startup, per-CPU data                               |
+| Exceptions      | register dump, page fault decoding, kernel panic that stops all CPUs      |
 | ACPI            | RSDP and XSDT, MADT and HPET tables                                       |
 | Interrupts      | legacy PIC masked, local APIC (xAPIC and x2APIC), I/O APIC                |
-| Timers          | HPET delays, calibrated periodic local APIC timer, RTC                    |
+| IPIs            | remote function calls: synchronous, asynchronous and multicast            |
+| Timers          | HPET delays, calibrated periodic local APIC timer, TSC timeouts, RTC      |
 | Console         | framebuffer text output with two selectable fonts                         |
 
-Not yet implemented: remote TLB shootdown and 
-other inter-processor interrupts, scheduler, user space,
-PCIe, storage and filesystems.
+Not yet implemented: remote TLB shootdown, scheduler, user space, PCIe,
+storage and filesystems.
 
 ## Requirements
 
@@ -48,7 +49,7 @@ sudo pacman -Syu --needed base-devel nasm gnu-efi libisoburn
 
 ### Target machine
 
-- x86-64 processor with a local APIC and following flag support:
+- x86-64 processor with a local APIC and support for the following flags:
   - `RDTSCP`
   - `RDPID`
   - `NX`
@@ -77,15 +78,18 @@ Options can be set in `build.conf` or on the command line. The command line
 takes precedence over `build.conf`, which takes precedence over the defaults.
 
 
-| Option           | Values          | Default | Meaning                                |
-| ---------------- | --------------- | ------- | -------------------------------------- |
-| `FONT`           | `vga`, `8x8`    | `8x8`   | console font: 8x16 VGA or 8x8          |
-| `HFMT`           | `A`, `a`        | `A`     | upper or lower case hexadecimal output |
-| `MAX_CPUS`       | 2 to 24         | 16      | maximum number of supported processors |
-| `FPA_SELFTEST`   | `true`, `false` | `false` | runs a page table selftest during boot |
-| `IPI_TEST`       | `true`, `false` | `false` | runs an IPI selftest using AP's        |
-| `MEMBLOCK_DEBUG` | `true`,`false`  | `false` | enables`VERBOSE_MEMBLOCK_OUTPUT`       |
-
+| Option           | Values          | Default | Meaning                                             |
+| ---------------- | --------------- | ------- | --------------------------------------------------- |
+| `FONT`           | `vga`, `8x8`    | `vga`   | font used by the framebuffer console                |
+| `HFMT`           | `A`, `a`        | `A`     | hex format used by numfmt                           |
+| `MAX_CPUS`       | 2 to 24         | 16      | maximum number of software supported CPUs           |
+| `FPA_SELFTEST`   | `true`, `false` | `false` | enables`fpa_selftest`                               |
+| `IPI_TEST`       | `true`, `false` | `false` | enables`ipi_selftest`; requires `MAX_CPUS` >= 2     |
+| `IPI_TEST_PANIC` | 0 to 13         | 0       | panic scenario to force (0: no panic)               |
+| `MEMBLOCK_DEBUG` | `true`, `false` | `false` | enables`VERBOSE_MEMBLOCK_OUTPUT`                    |
+| `LOCK_STATS`     | `true`, `false` | `false` | adds statistics to locks                            |
+| `BUDDY_STRESS`   | `true`, `false` | `false` | enables`buddy_smp_test`; requires `LOCK_STATS=true` |
+| `SLUB_STRESS`    | `true`, `false` | `false` | enables`slub_smp_test`; requires `LOCK_STATS=true`  |
 
 ```sh
 make FONT=8x8 HFMT=a
@@ -116,17 +120,19 @@ USB drive.
 ## Testing
 
 The kernel is developed and tested on real hardware, currently on two different AMD
-machines with 12 logical processors each. Other systems may not work.
+machines with 12 logical processors each, and in QEMU. Other systems may not work.
 
 `mm/slub/slub_test.c` contains stress tests and negative tests for the SLUB
-allocator. They have been run on one processor only.
+allocator. With `SLUB_STRESS=true LOCK_STATS=true`, `slub_smp_test()` makes all
+online processors allocate and free concurrently, including frees of objects
+allocated by another processor, and audits the caches after each pass.
 
-With `IPI_TEST=true`, `kmain()` runs `ipi_selftest()`: executes multiple IPI tests with the
-help of AP's, such as All-to-All or All-to-One. Also introduces irregularity with
-fault-injection, `IF=0` hold and CPU-based jitter mask. Everything is repeated
-up to 200 times if no issues and/or errors are encountered. Only covers the
-APIC mode in which
-the machine is currently in.
+With `IPI_TEST=true`, `smp_init()` runs `ipi_selftest()`, which needs at least two
+processors. It runs deterministic API checks and stress rounds in one-to-one
+and all-to-all patterns, with injected send failures, windows with interrupts
+disabled and per-CPU jitter. The whole sequence is repeated up to 200 times,
+stopping at the first failure. Only the APIC mode the machine is currently in
+is covered.
 
 With `FPA_SELFTEST=true`, `fpa_takeover()` runs a selftest of the page
 table code: 4 KiB and 2 MiB mappings, large page splitting, rollback of a
@@ -151,20 +157,25 @@ make FPA_SELFTEST=true IPI_TEST=true
 | `mm/`          | memblock, buddy, SLUB and page metadata                                |
 | `x64/`         | x86-64 code: APIC, interrupts, paging, SMP, system registers and calls |
 | `drivers/`     | ACPI, hardware clocks and video                                        |
-| `lib/`         | strings, number formatting, red-black tree, random numbers             |
+| `lib/`         | strings, number formatting, red-black tree, random numbers, TSC        |
 
 ## Roadmap
-
-Next: SMP.
 
 In progress: making the memory management code safe for multiple
 processors (TLB shootdown through IPIs, locks never held while waiting on
 another processor).
 
-After that, in no fixed order:
+Next:
 
+- W^X for the kernel image and the direct map;
+- guard pages for kernel stacks;
+- kernel threads and a scheduler.
+
+Later, in no fixed order:
+
+- reclaiming boot services and ACPI reclaimable memory;
 - PCIe, followed by USB (xHCI), NVMe and a filesystem;
-- a scheduler, user space and synchronisation primitive;
+- user space and synchronisation primitives;
 - ACPI expansion.
 
 ## License

@@ -150,6 +150,9 @@ static int acpi_init(uint64_t rsdp_phys) {
     if(mcfg_parse() < 0) {
         printf("\n@w[ACPI]: MCFG not available");
     }
+    if(fadt_parse() < 0) {
+        printf("\n@w[ACPI]: FADT not available");
+    }
     return 0;
 }
 

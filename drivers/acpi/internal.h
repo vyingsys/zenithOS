@@ -11,5 +11,6 @@ int madt_parse(void);
 int madt_count_cpus(const sdt_t* sdt);
 int hpet_parse(void);
 int mcfg_parse(void);
+int fadt_parse(void);
 
 #endif /* ACPI_INTERNAL_H */

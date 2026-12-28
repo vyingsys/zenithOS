@@ -6,6 +6,7 @@
 #include "acpi/madt.h"
 #include "acpi/hpet.h"
 #include "acpi/mcfg.h"
+#include "acpi/fadt.h"
 
 void early_acpi_parse(uint64_t rsdp_phys);
 

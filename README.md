@@ -26,7 +26,7 @@ not meant for general use.
 | CPU | GDT, TSS with dedicated stacks for double fault and NMI, IDT |
 | SMP | application processor startup, per-CPU data |
 | Exceptions | register dump, page fault decoding, kernel panic that stops all CPUs |
-| ACPI | RSDP and XSDT, MADT and HPET tables |
+| ACPI | RSDP and XSDT, MADT, HPET, MCFG and FADT tables |
 | Interrupts | legacy PIC masked, local APIC (xAPIC and x2APIC), I/O APIC |
 | IPIs | remote function calls: synchronous, asynchronous and multicast |
 | Timers | HPET delays, calibrated periodic local APIC timer, TSC timeouts, RTC |
@@ -161,11 +161,11 @@ make FPA_SELFTEST=true IPI_TEST=true
 
 ## Roadmap
 
-In progress: ACPI expansion.
+In progress: PCIe driver.
 
 Later, in no fixed order: 
 
-- PCIe, followed by USB (xHCI), NVMe and a filesystem;
+- xHCI, NMVe and ext4 drivers.
 - kernel threads and a scheduler;
 - user space and synchronisation primitives.
 

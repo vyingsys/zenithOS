@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: GPL-2.0-only */
 #ifndef TSC_UTILS_H
 #define TSC_UTILS_H
 

@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: GPL-2.0-only */
 #ifndef HPET_ACPI_H
 #define HPET_ACPI_H
 

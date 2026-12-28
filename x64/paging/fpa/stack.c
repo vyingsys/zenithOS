@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: GPL-2.0-only */
 #include <zos/virt.h>
 #include <zos/panic.h>
 #include <zos/spinlock.h>

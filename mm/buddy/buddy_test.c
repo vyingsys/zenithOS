@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: GPL-2.0-only */
 #include "internal.h"
 #include <zos/cpumask.h>
 #include <zos/ipi.h>

@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: GPL-2.0-only */
 #ifndef X64_SEGMENT_DEFINITION_H
 #define X64_SEGMENT_DEFINITION_H
 

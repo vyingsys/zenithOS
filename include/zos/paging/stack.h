@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: GPL-2.0-only */
 #ifndef MM_PAGING_STACK_H
 #define MM_PAGING_STACK_H
 

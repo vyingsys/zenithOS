@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: GPL-2.0-only */
 #ifndef EARLY_PAGE_ALLOC_H
 #define EARLY_PAGE_ALLOC_H
 

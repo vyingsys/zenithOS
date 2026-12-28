@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: GPL-2.0-only */
 #ifndef EFI_TYPES_H
 #define EFI_TYPES_H
 

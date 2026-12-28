@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: GPL-2.0-only */
 #ifndef ACPI_INTERNAL_H
 #define ACPI_INTERNAL_H
 

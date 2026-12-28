@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: GPL-2.0-only */
 #ifndef CPUMASK_H
 #define CPUMASK_H
 

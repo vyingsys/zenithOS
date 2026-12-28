@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: GPL-2.0-only */
 #ifndef SYS_BUG_H
 #define SYS_BUG_H
 

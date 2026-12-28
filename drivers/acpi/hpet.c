@@ -7,7 +7,7 @@
 #include <zos/fb.h>
 #include <zos/sys/error.h>
 #include "sdt.h"
-#include "hpet.h"
+#include "hpet_table.h"
 #include "internal.h"
 
 static acpi_hpet_info_t hpet_info;

@@ -9,6 +9,7 @@
 #include <zos/spinlock.h>
 #include <zos/sys/error.h>
 #include <zos/compile/initcall.h>
+#include <zos/compile/limits.h>
 
 #define IOAPIC_REGSEL 0x00
 #define IOAPIC_WIN 0x10

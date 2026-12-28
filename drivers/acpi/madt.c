@@ -8,7 +8,7 @@
 #include <zos/sys/error.h>
 #include <zos/mm/slub.h>
 #include "sdt.h"
-#include "madt.h"
+#include "madt_table.h"
 #include "internal.h"
 
 static acpi_madt_info_t madt_info;

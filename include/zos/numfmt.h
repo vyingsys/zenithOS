@@ -4,8 +4,8 @@
 
 #include <stdint.h>
 
-int format_hex(uint64_t value, int min_digits, char out[19]);
-int format_dec(int64_t value, int min_digits, char out[22]);
-int format_udec(uint64_t value, int min_digits, char out[21]);
+const char* format_hex(uint64_t value, int min_digits, char out[32]);
+const char* format_dec(int64_t value, int min_digits, char out[32]);
+const char* format_udec(uint64_t value, int min_digits, char out[32]);
 
 #endif

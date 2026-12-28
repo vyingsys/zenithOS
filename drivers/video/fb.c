@@ -87,21 +87,18 @@ void printf(const char* str, ...) {
             if(*ptr == '\0') break;
             switch(*ptr) {
                 case 'x': {
-                    char out[19];
-                    format_hex(va_arg(args, uint64_t), min_digits, out);
-                    print(out);
+                    char out[32];
+                    print(format_hex(va_arg(args, uint64_t), min_digits, out));
                     break;
                 }
                 case 'd': {
-                    char out[22];
-                    format_dec(va_arg(args, int64_t), min_digits, out);
-                    print(out);
+                    char out[32];
+                    print(format_dec(va_arg(args, int64_t), min_digits, out));
                     break;
                 }
                 case 'u': {
-                    char out[21];
-                    format_udec(va_arg(args, uint64_t), min_digits, out);
-                    print(out);
+                    char out[32];
+                    print(format_udec(va_arg(args, uint64_t), min_digits, out));
                     break;
                 }
                 case 's': {

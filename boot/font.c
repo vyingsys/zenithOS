@@ -419,7 +419,6 @@ void ConPrintf(const char* fmt, ...) {
             if(*ptr == '\0') break;
             switch(*ptr) {
                 case 'x': {
-                    ConPutString("0x");
                     ConPutNumber(__builtin_va_arg(args, UINT64), 16, width, FALSE);
                     break;
                 }

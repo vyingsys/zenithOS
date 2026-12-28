@@ -40,16 +40,16 @@ typedef struct {
     bool has_8259;
 
     uint8_t cpu_count;
-    acpi_cpu_t cpus[MAX_SUPPORTED_CPUS];
+    acpi_cpu_t* cpus;
 
     uint8_t nmi_count;
-    acpi_lapic_nmi_t nmis[MAX_SUPPORTED_CPUS];
+    acpi_lapic_nmi_t* nmis;
 
     uint8_t ioapic_count;
-    acpi_ioapic_t ioapics[MAX_SUPPORTED_IOAPIC];
+    acpi_ioapic_t* ioapics;
 
     uint8_t iso_count;
-    acpi_iso_t isos[MAX_SUPPORTED_ISO];
+    acpi_iso_t* isos;
 } acpi_madt_info_t;
 
 const acpi_madt_info_t* acpi_get_madt_info(void);

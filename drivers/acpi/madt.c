@@ -6,6 +6,7 @@
 #include <zos/string.h>
 #include <zos/fb.h>
 #include <zos/sys/error.h>
+#include <zos/mm/slub.h>
 #include "sdt.h"
 #include "madt.h"
 #include "internal.h"
@@ -25,10 +26,12 @@ static void madt_add_cpu(uint32_t apic_id, uint32_t uid, uint32_t flags) {
         printf("\n@w[ACPI]: MADT has more CPU entries than supported, ignoring and capping at %x", MAX_SUPPORTED_CPUS);
         return;
     }
-    madt_info.cpus[madt_info.cpu_count].enabled = enabled;
-    madt_info.cpus[madt_info.cpu_count].online_capable = online_capable;
-    madt_info.cpus[madt_info.cpu_count].apic_id = apic_id;
-    madt_info.cpus[madt_info.cpu_count].uid = uid;
+    if(madt_info.cpus != NULL) {
+        madt_info.cpus[madt_info.cpu_count].enabled = enabled;
+        madt_info.cpus[madt_info.cpu_count].online_capable = online_capable;
+        madt_info.cpus[madt_info.cpu_count].apic_id = apic_id;
+        madt_info.cpus[madt_info.cpu_count].uid = uid;
+    }
     madt_info.cpu_count++;
 }
 
@@ -41,9 +44,11 @@ static void madt_add_lapic_nmi(uint32_t uid, uint16_t flags, uint8_t lint) {
         printf("\n@w[ACPI]: MADT has more NMI entries than supported, ignoring and capping at %x", MAX_SUPPORTED_CPUS);
         return;
     }
-    madt_info.nmis[madt_info.nmi_count].uid = uid;
-    madt_info.nmis[madt_info.nmi_count].flags = flags;
-    madt_info.nmis[madt_info.nmi_count].lint = lint;
+    if(madt_info.nmis != NULL) {
+        madt_info.nmis[madt_info.nmi_count].uid = uid;
+        madt_info.nmis[madt_info.nmi_count].flags = flags;
+        madt_info.nmis[madt_info.nmi_count].lint = lint;
+    }
     madt_info.nmi_count++;
 }
 
@@ -52,9 +57,11 @@ static void madt_add_ioapic(uint8_t id, uint32_t address, uint32_t gsi_base) {
         printf("\n@w[ACPI]: MADT has more IOAPIC entries than supported, ignoring and capping at %x", MAX_SUPPORTED_IOAPIC);
         return;
     }
-    madt_info.ioapics[madt_info.ioapic_count].id = id;
-    madt_info.ioapics[madt_info.ioapic_count].address = address;
-    madt_info.ioapics[madt_info.ioapic_count].gsi_base = gsi_base;
+    if(madt_info.ioapics != NULL) {
+        madt_info.ioapics[madt_info.ioapic_count].id = id;
+        madt_info.ioapics[madt_info.ioapic_count].address = address;
+        madt_info.ioapics[madt_info.ioapic_count].gsi_base = gsi_base;
+    }
     madt_info.ioapic_count++;
 }
 
@@ -67,23 +74,15 @@ static void madt_add_iso(uint8_t bus, uint8_t source, uint32_t gsi, uint16_t fla
         printf("\n@w[ACPI]: MADT has more ISO entries than supported, ignoring and capping at %x", MAX_SUPPORTED_ISO);
         return;
     }
-    madt_info.isos[madt_info.iso_count].source = source;
-    madt_info.isos[madt_info.iso_count].gsi = gsi;
-    madt_info.isos[madt_info.iso_count].flags = flags;
+    if(madt_info.isos != NULL) {
+        madt_info.isos[madt_info.iso_count].source = source;
+        madt_info.isos[madt_info.iso_count].gsi = gsi;
+        madt_info.isos[madt_info.iso_count].flags = flags;
+    }
     madt_info.iso_count++;
 }
 
-int madt_parse(void) {
-    memset(&madt_info, 0, sizeof(madt_info));
-    madt_valid = false;
-    const sdt_t* madt_sdt = acpi_find_table("APIC");
-    if(madt_sdt == NULL) return -ENOENT;
-    if(madt_sdt->len < sizeof(madt_t)) {
-        printf("\n@f[ACPI]: Found MADT has length less than $madt_t");
-        acpi_release_table(madt_sdt);
-        return -EINVAL;
-    }
-    const madt_t* madt = (const madt_t*)madt_sdt;
+static int madt_walk(const madt_t* madt) {
     madt_info.lapic_phys = madt->lapic_phys;
     madt_info.has_8259 = (madt->flags & 1);
     const uint8_t* p = madt->entries;
@@ -166,7 +165,42 @@ int madt_parse(void) {
     }
 
     out:
-        if(ret == 0 && madt_info.cpu_count != 0 && madt_info.ioapic_count != 0) madt_valid = true;
+        return ret;
+}
+
+int madt_parse(void) {
+    memset(&madt_info, 0, sizeof(madt_info));
+    madt_valid = false;
+    const sdt_t* madt_sdt = acpi_find_table("APIC");
+    if(madt_sdt == NULL) return -ENOENT;
+    if(madt_sdt->len < sizeof(madt_t)) {
+        printf("\n@f[ACPI]: Found MADT has length less than $madt_t");
+        acpi_release_table(madt_sdt);
+        return -EINVAL;
+    }
+    const madt_t* madt = (const madt_t*)madt_sdt;
+    int ret = madt_walk(madt);
+    if(ret != 0 || madt_info.cpu_count == 0 || madt_info.ioapic_count == 0) goto out;
+    madt_info.cpus = kmalloc(madt_info.cpu_count * sizeof(acpi_cpu_t));
+    madt_info.ioapics = kmalloc(madt_info.ioapic_count * sizeof(acpi_ioapic_t));
+    if(madt_info.nmi_count != 0) madt_info.nmis = kmalloc(madt_info.nmi_count * sizeof(acpi_lapic_nmi_t));
+    if(madt_info.iso_count != 0) madt_info.isos = kmalloc(madt_info.iso_count * sizeof(acpi_iso_t));
+    if(madt_info.cpus == NULL || madt_info.ioapics == NULL ||
+        (madt_info.nmi_count != 0 && madt_info.nmis == NULL) ||
+        (madt_info.iso_count != 0 && madt_info.isos == NULL)) {
+        kfree(madt_info.cpus);
+        kfree(madt_info.ioapics);
+        kfree(madt_info.isos);
+        kfree(madt_info.nmis);
+        memset(&madt_info, 0, sizeof(madt_info));
+        ret = -ENOMEM;
+        goto out;
+    }
+
+    madt_info.cpu_count = madt_info.nmi_count = madt_info.ioapic_count = madt_info.iso_count = 0;
+    ret = madt_walk(madt);
+    if(ret == 0) madt_valid = true;
+    out:
         acpi_release_table(madt_sdt);
         return ret;
 }

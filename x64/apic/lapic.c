@@ -77,12 +77,12 @@ static void lapic_setup_nmi(void) {
     if(madt == NULL) return;
     uint32_t local_id = lapic_get_id();
     uint32_t my_uid = ACPI_UID_ALL;
-    for(uint8_t i = 0; i < madt->cpu_count; i++) {
+    for(uint32_t i = 0; i < madt->cpu_count; i++) {
         if(madt->cpus[i].apic_id == local_id) {
             my_uid = madt->cpus[i].uid;
         }
     }
-    for(uint8_t j = 0; j < madt->nmi_count; j++) {
+    for(uint32_t j = 0; j < madt->nmi_count; j++) {
         if(madt->nmis[j].uid == my_uid || madt->nmis[j].uid == ACPI_UID_ALL) {
             uint32_t reg;
             switch(madt->nmis[j].lint) {

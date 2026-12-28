@@ -37,16 +37,16 @@ typedef struct {
     uint64_t lapic_phys;
     bool has_8259;
 
-    uint8_t cpu_count;
+    uint32_t cpu_count;
     acpi_cpu_t* cpus;
 
-    uint8_t nmi_count;
+    uint32_t nmi_count;
     acpi_lapic_nmi_t* nmis;
 
-    uint8_t ioapic_count;
+    uint32_t ioapic_count;
     acpi_ioapic_t* ioapics;
 
-    uint8_t iso_count;
+    uint32_t iso_count;
     acpi_iso_t* isos;
 } acpi_madt_info_t;
 

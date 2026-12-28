@@ -180,7 +180,10 @@ int madt_parse(void) {
     }
     const madt_t* madt = (const madt_t*)madt_sdt;
     int ret = madt_walk(madt);
-    if(ret != 0 || madt_info.cpu_count == 0 || madt_info.ioapic_count == 0) goto out;
+    if(ret != 0 || madt_info.cpu_count == 0 || madt_info.ioapic_count == 0) {
+        ret = -EINVAL;
+        goto out;
+    }
     madt_info.cpus = kmalloc(madt_info.cpu_count * sizeof(acpi_cpu_t));
     madt_info.ioapics = kmalloc(madt_info.ioapic_count * sizeof(acpi_ioapic_t));
     if(madt_info.nmi_count != 0) madt_info.nmis = kmalloc(madt_info.nmi_count * sizeof(acpi_lapic_nmi_t));

@@ -1,14 +1,12 @@
+/* SPDX-License-Identifier: GPL-2.0-only */
 #ifndef GENERIC_ADDRESS_STRUCTURE_H
 #define GENERIC_ADDRESS_STRUCTURE_H
 
 #include <stdint.h>
-
-#define ADDR_SPACE_ID_MEM 0
-#define ADDR_SPACE_ID_IO 1
-#define ADDR_SPACE_ID_PCI 2
+#include <zos/acpi/addrspace.h>
 
 typedef struct {
-    uint8_t  address_space_id;
+    uint8_t address_space_id;
     uint8_t  register_bit_width;
     uint8_t  register_bit_offset;
     uint8_t  access_size;

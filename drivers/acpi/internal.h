@@ -10,5 +10,6 @@ void acpi_release_table(const sdt_t* table);
 int madt_parse(void);
 int madt_count_cpus(const sdt_t* sdt);
 int hpet_parse(void);
+int mcfg_parse(void);
 
 #endif /* ACPI_INTERNAL_H */

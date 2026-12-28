@@ -147,6 +147,9 @@ static int acpi_init(uint64_t rsdp_phys) {
     if(hpet_parse() < 0) {
         printf("\n@w[ACPI]: HPET not available");
     }
+    if(mcfg_parse() < 0) {
+        printf("\n@w[ACPI]: MCFG not available");
+    }
     return 0;
 }
 

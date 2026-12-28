@@ -7,6 +7,7 @@
 #include <zos/fb.h>
 #include <zos/sys/error.h>
 #include "sdt.h"
+#include "gas.h"
 #include "hpet_table.h"
 #include "internal.h"
 
@@ -23,7 +24,7 @@ int hpet_parse(void) {
         goto fail;
     }
     const hpet_t* hpet = (const hpet_t*)hpet_sdt;
-    if(hpet->base_address.address_space_id != 0) {
+    if(hpet->base_address.address_space_id != ADDR_SPACE_ID_MEM) {
         printf("\n@f[ACPI]: Address Space ID of HPET is not MEMORY");
         goto fail;
     }

@@ -3,6 +3,7 @@
 #define HIGH_PRECISION_EVENT_TIMER_H
 
 #include <stdint.h>
+#include "gas.h"
 #include "sdt.h"
 
 typedef struct {

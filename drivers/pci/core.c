@@ -12,6 +12,8 @@
 
 static uint32_t win_count = 0;
 static pci_win_t* windows = NULL;
+static pci_dev_t* head = NULL;
+static pci_dev_t* tail = NULL;
 
 int pci_init(void) {
     const acpi_mcfg_info_t* mcfg = acpi_get_mcfg_info();
@@ -41,4 +43,70 @@ int pci_init(void) {
     }
     pci_print_dev();
     return 0;
+}
+
+pci_dev_t* pci_add_device(const pci_dev_t* dev) {
+    if(dev == NULL) return NULL;
+    pci_dev_t* slot = kmalloc(sizeof(pci_dev_t));
+    if(slot == NULL) {
+        printf("\n@f[PCI]: Could not allocate device [%02x:%02x.%02x] descriptor", dev->bus, dev->dev, dev->func);
+        return NULL;
+    }
+    memcpy(slot, dev, sizeof(pci_dev_t));
+    slot->next = NULL;
+    if(head == NULL) {
+        head = slot;
+    } else tail->next = slot;
+    tail = slot;
+    return slot;
+}
+
+void pci_enable_memory_space(pci_dev_t* dev) {
+    uint16_t command = pci_cfg_read16(dev->cfg, REG_COMMAND);
+    pci_cfg_write16(dev->cfg, REG_COMMAND, command | (1U << 1));
+}
+
+void pci_disable_memory_space(pci_dev_t* dev) {
+    uint16_t command = pci_cfg_read16(dev->cfg, REG_COMMAND);
+    pci_cfg_write16(dev->cfg, REG_COMMAND, command & ~(1U << 1));
+}
+
+void pci_enable_bus_master(pci_dev_t* dev) {
+    uint16_t command = pci_cfg_read16(dev->cfg, REG_COMMAND);
+    pci_cfg_write16(dev->cfg, REG_COMMAND, command | (1U << 2));
+}
+
+void pci_disable_bus_master(pci_dev_t* dev) {
+    uint16_t command = pci_cfg_read16(dev->cfg, REG_COMMAND);
+    pci_cfg_write16(dev->cfg, REG_COMMAND, command & ~(1U << 2));
+}
+
+pci_dev_t* pci_find_class(uint8_t class, uint8_t subclass, uint8_t prog_if, pci_dev_t* from) {
+    for(pci_dev_t* d = (from != NULL) ? from->next : head; d != NULL; d = d->next) {
+        if(d->class == class && d->subclass == subclass && d->prog_if == prog_if) {
+            return d;
+        }
+    }
+    return NULL;
+}
+
+uint8_t pci_enable_irq(pci_dev_t* dev) {
+    (void)dev;
+    /* No implementation yet */
+    return 0;
+}
+
+void pci_print_dev(void) {
+    for(pci_dev_t* d = head; d != NULL; d = d->next) {
+        printf("\n@i[PCI]@t: [%02x:%02x.%x] %04x:%04x %02x%02x (Prog IF: %02x) (Header: %02x)",
+            d->bus, d->dev, d->func, d->vendor_id, d->device_id, d->class, d->subclass, d->prog_if, d->header_layout);
+        if(d->parent != NULL) {
+            printf("(parent: [%02x:%02x.%x])", d->parent->bus, d->parent->dev, d->parent->func);
+        }
+        for(uint8_t i = 0; i < 6; i++) {
+            if(d->bars[i].size == 0) continue;
+            printf("\n@i-> @tBAR%u\n    @iBase@t: %x | @iSize@t: %x | @iFlags@t: %x", i, d->bars[i].base, d->bars[i].size, d->bars[i].flags);
+            if(d->bars[i].flags & PCI_BAR_64BIT) i++;
+        }
+    }
 }

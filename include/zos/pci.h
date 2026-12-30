@@ -28,6 +28,12 @@ typedef struct pci_driver_t {
 } pci_driver_t;
 
 pci_dev_t* pci_find_class(uint8_t class, uint8_t subclass, uint8_t prog_if, pci_dev_t* from);
+uint8_t pci_config_read8(pci_dev_t* dev, uint16_t off);
+uint16_t pci_config_read16(pci_dev_t* dev, uint16_t off);
+uint32_t pci_config_read32(pci_dev_t* dev, uint16_t off);
+void pci_config_write8(pci_dev_t* dev, uint16_t off, uint8_t val);
+void pci_config_write16(pci_dev_t* dev, uint16_t off, uint16_t val);
+void pci_config_write32(pci_dev_t* dev, uint16_t off, uint32_t val);
 uint8_t pci_find_cap(pci_dev_t* dev, uint8_t cap_id);
 void pci_set_drvdata(pci_dev_t* dev, void* data);
 void* pci_get_drvdata(const pci_dev_t* dev);

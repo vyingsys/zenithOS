@@ -10,6 +10,7 @@
 #include <zos/string.h>
 #include <zos/sys/error.h>
 #include <zos/paging/stack.h>
+#include <zos/irq.h>
 #include "gdt.h"
 #include "tss.h"
 #include "pic.h"
@@ -18,6 +19,7 @@
 static gdt_table_t gdt_bsp;
 static tss_t tss_bsp;
 static __attribute__((aligned(16))) uint8_t ist_bsp[IST_STACK_SIZE * 4];
+static irq_desc_list_t irq_bsp;
 
 static void cpu_setup(percpu_t* cpu) {
     gdt_init_table(cpu);
@@ -32,6 +34,7 @@ void interrupts_init(percpu_t* cpu) {
     if(cpu_is_initialised(cpu)) return;
     cpu->gdt = &gdt_bsp;
     cpu->tss = &tss_bsp;
+    cpu->irq_list = &irq_bsp;
     tss_set_ist(cpu->tss, ist_bsp);
     idt_init();
     pic_init();
@@ -47,7 +50,14 @@ int interrupts_prepare_ap(percpu_t *cpu) {
     if(gdt_addr == NULL) {
         return -ENOMEM;
     }
+    uint8_t irq_order = get_order(sizeof(irq_desc_list_t));
+    void* irq_addr = buddy_alloc(irq_order, ZONE_NORMAL);
+    if(irq_addr == NULL) {
+        buddy_free(gdt_addr, 0);
+        return -ENOMEM;
+    }
     memset(gdt_addr, 0, PAGE_SIZE);
+    memset(irq_addr, 0, sizeof(irq_desc_list_t));
     gdt_table_t* gdt = (gdt_table_t*)gdt_addr;
     tss_t* tss = (tss_t*)((uint64_t)gdt_addr + sizeof(gdt_table_t));
     for(int i = 0; i < IST_COUNT; i++) {
@@ -55,12 +65,14 @@ int interrupts_prepare_ap(percpu_t *cpu) {
         if(top == NULL) {
             while(--i >= 0) stack_free((void*)tss->ist[i]);
             buddy_free(gdt_addr, 0);
+            buddy_free(irq_addr, irq_order);
             return -ENOMEM;
         }
         tss->ist[i] = (uint64_t)top;
     }
     cpu->gdt = gdt;
     cpu->tss = tss;
+    cpu->irq_list = irq_addr;
     return 0;
 }
 

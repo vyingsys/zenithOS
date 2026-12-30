@@ -14,6 +14,7 @@ typedef enum {
 struct tss;
 struct gdt_table;
 struct ipi_queue;
+struct irq_desc_list;
 
 typedef struct percpu_t {
     struct percpu_t* self;
@@ -23,8 +24,9 @@ typedef struct percpu_t {
     uint32_t apic_id;
 
     struct tss* tss;
-    struct gdt_table *gdt;
+    struct gdt_table* gdt;
     struct ipi_queue* ipi_queue;
+    struct irq_desc_list* irq_list;
 
     /* Accessed only via __atomic_* builtins */
     uint64_t ticks;

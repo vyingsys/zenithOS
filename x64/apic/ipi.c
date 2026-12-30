@@ -72,9 +72,6 @@ static bool ipi_push(percpu_t* dest, csd_t* csd) {
     do {
         __atomic_store_n(&csd->next, head, __ATOMIC_RELAXED);
     } while(!__atomic_compare_exchange_n(&dest->ipi_queue->head, &head, csd, false, __ATOMIC_RELEASE, __ATOMIC_RELAXED));
-    if(head == NULL) {
-        return true;
-    }
     return head == NULL;
 }
 

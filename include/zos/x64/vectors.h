@@ -13,6 +13,8 @@ enum {
 };
 /* 0xE0..0xEE hole is reserved for internal LVT */
 
+#define VEC_POOL_COUNT (VEC_POOL_LAST - VEC_POOL_FIRST + 1)
+
 static inline bool vec_is_fixed(uint8_t vec) {
     switch(vec) {
         case VEC_LAPIC_TIMER: /* fallthrough */

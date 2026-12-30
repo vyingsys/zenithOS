@@ -27,6 +27,8 @@ static void scan_function(const pci_win_t* w, const pci_req_t* req, pci_dev_t* p
     dev.class = class >> 0x8;
     dev.header_layout = header_layout;
     dev.parent = parent;
+    dev.msi_cap = pci_find_cap(&dev, 0x05);
+    dev.msix_cap = pci_find_cap(&dev, 0x11);
     if((dev.header_layout == 0) && !((dev.class == 0x06) && (dev.subclass == 0x00))) {
         pci_probe_bars(w, req, &dev);
     }

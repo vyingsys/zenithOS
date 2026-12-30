@@ -45,14 +45,16 @@ void* pci_get_drvdata(const pci_dev_t* dev) {
     return dev->drvdata;
 }
 
-static uint8_t pci_find_cap(pci_dev_t* dev, uint8_t cap_id) {
+uint8_t pci_find_cap(pci_dev_t* dev, uint8_t cap_id) {
     uint16_t status = pci_cfg_read16(dev->cfg, REG_STATUS);
     if(!(status & (1U << 4))) return 0;
     uint8_t off = pci_cfg_read8(dev->cfg, 0x34) & 0xFC;
     for(uint8_t i = 0; i < 48 && off != 0; i++) {
         uint8_t id = pci_cfg_read8(dev->cfg, off);
         if(id == cap_id) return off;
+        if(id == 0xFF) continue;
         off = pci_cfg_read8(dev->cfg, off + 1) & 0xFC;
+        if(off < 0x40) continue;
     }
     return 0;
 }

@@ -45,6 +45,7 @@ typedef struct pci_dev_t {
     uint16_t vendor_id, device_id;
     uint8_t prog_if, subclass, class;
     uint8_t header_layout;
+    uint8_t msi_cap, msix_cap;
     pci_bar_t bars[6];
     volatile uint8_t* cfg;
     pci_driver_t* driver;

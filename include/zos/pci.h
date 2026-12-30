@@ -26,6 +26,7 @@ typedef struct pci_driver_t {
 } pci_driver_t;
 
 pci_dev_t* pci_find_class(uint8_t class, uint8_t subclass, uint8_t prog_if, pci_dev_t* from);
+uint8_t pci_find_cap(pci_dev_t* dev, uint8_t cap_id);
 void pci_set_drvdata(pci_dev_t* dev, void* data);
 void* pci_get_drvdata(const pci_dev_t* dev);
 void pci_enable_memory_space(pci_dev_t* dev);

@@ -17,37 +17,6 @@ static pci_dev_t* head = NULL;
 static pci_dev_t* tail = NULL;
 static pci_driver_t* list_head_driver;
 
-static int pci_init(void) {
-    const acpi_mcfg_info_t* mcfg = acpi_get_mcfg_info();
-    if(mcfg == NULL) return -ENOENT;
-    if(mcfg->entry_count == 0) {
-        printf("\n@f[PCI]: MCFG has 0 entries!");
-        return -ENOENT;
-    }
-    win_count = mcfg->entry_count;
-    windows = kmalloc(sizeof(*windows) * win_count);
-    if(windows == NULL) {
-        printf("\n@f[PCI]: Could not allocate enough PCI windows");
-        return -ENOMEM;
-    }
-    for(uint32_t i = 0; i < win_count; i++) {
-        windows[i].bus_start = mcfg->entries[i].bus_start;
-        windows[i].bus_end = mcfg->entries[i].bus_end;
-        windows[i].segment = mcfg->entries[i].segment;
-        uint32_t bus_count = (uint32_t)windows[i].bus_end - (uint32_t)windows[i].bus_start + 1U;
-        size_t map_size = (size_t)bus_count * (1ULL << 20);
-        windows[i].ptr = ioremap(mcfg->entries[i].base + (mcfg->entries[i].bus_start << 20), map_size);
-        if(windows[i].ptr == NULL) {
-            printf("\n@f[PCI]: Could not allocate window %u", i);
-            continue;
-        }
-        scan_window(&windows[i]);
-    }
-    pci_print_dev();
-    return 0;
-}
-arch_initcall(pci_init);
-
 pci_dev_t* pci_add_device(const pci_dev_t* dev) {
     if(dev == NULL) return NULL;
     pci_dev_t* slot = kmalloc(sizeof(pci_dev_t));
@@ -82,6 +51,18 @@ void pci_enable_bus_master(pci_dev_t* dev) {
 void pci_disable_bus_master(pci_dev_t* dev) {
     uint16_t command = pci_cfg_read16(dev->cfg, REG_COMMAND);
     pci_cfg_write16(dev->cfg, REG_COMMAND, command & ~(1U << 2));
+}
+
+static uint8_t pci_find_cap(pci_dev_t* dev, uint8_t cap_id) {
+    uint16_t status = pci_cfg_read16(dev->cfg, REG_STATUS);
+    if(!(status & (1U << 4))) return 0;
+    uint8_t off = pci_cfg_read8(dev->cfg, 0x34) & 0xFC;
+    for(uint8_t i = 0; i < 48 && off != 0; i++) {
+        uint8_t id = pci_cfg_read8(dev->cfg, off);
+        if(id == cap_id) return off;
+        off = pci_cfg_read8(dev->cfg, off + 1) & 0xFC;
+    }
+    return 0;
 }
 
 pci_dev_t* pci_find_class(uint8_t class, uint8_t subclass, uint8_t prog_if, pci_dev_t* from) {
@@ -139,3 +120,34 @@ void pci_print_dev(void) {
         }
     }
 }
+
+static int pci_init(void) {
+    const acpi_mcfg_info_t* mcfg = acpi_get_mcfg_info();
+    if(mcfg == NULL) return -ENOENT;
+    if(mcfg->entry_count == 0) {
+        printf("\n@f[PCI]: MCFG has 0 entries!");
+        return -ENOENT;
+    }
+    win_count = mcfg->entry_count;
+    windows = kmalloc(sizeof(*windows) * win_count);
+    if(windows == NULL) {
+        printf("\n@f[PCI]: Could not allocate enough PCI windows");
+        return -ENOMEM;
+    }
+    for(uint32_t i = 0; i < win_count; i++) {
+        windows[i].bus_start = mcfg->entries[i].bus_start;
+        windows[i].bus_end = mcfg->entries[i].bus_end;
+        windows[i].segment = mcfg->entries[i].segment;
+        uint32_t bus_count = (uint32_t)windows[i].bus_end - (uint32_t)windows[i].bus_start + 1U;
+        size_t map_size = (size_t)bus_count * (1ULL << 20);
+        windows[i].ptr = ioremap(mcfg->entries[i].base + (mcfg->entries[i].bus_start << 20), map_size);
+        if(windows[i].ptr == NULL) {
+            printf("\n@f[PCI]: Could not allocate window %u", i);
+            continue;
+        }
+        scan_window(&windows[i]);
+    }
+    pci_print_dev();
+    return 0;
+}
+arch_initcall(pci_init);

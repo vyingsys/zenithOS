@@ -8,6 +8,7 @@
 #define REG_VENDOR_ID 0x0000
 #define REG_DEVICE_ID 0x0002
 #define REG_COMMAND 0x0004
+#define REG_STATUS 0x0006
 #define REG_PROG_IF 0x09
 #define REG_SUBCLASS 0x0A
 #define REG_CLASS 0x0B
@@ -53,6 +54,7 @@ typedef struct pci_dev_t {
 
 volatile void* pci_reg(const pci_win_t* w, const pci_req_t* r, uint16_t off);
 uint8_t pci_read8(const pci_win_t* w, const pci_req_t* r, uint16_t off);
+uint8_t pci_cfg_read8(const volatile uint8_t* cfg, uint16_t off);
 uint16_t pci_read16(const pci_win_t* w, const pci_req_t* r, uint16_t off);
 uint16_t pci_cfg_read16(const volatile uint8_t* cfg, uint16_t off);
 uint32_t pci_read32(const pci_win_t* w, const pci_req_t* r, uint16_t off);

@@ -22,6 +22,12 @@ uint8_t pci_read8(const pci_win_t* w, const pci_req_t* r, uint16_t off) {
     return val;
 }
 
+uint8_t pci_cfg_read8(const volatile uint8_t* cfg, uint16_t off) {
+    uint8_t val;
+    __asm__ volatile("movb %1, %0" : "=a"(val) : "m"(*(volatile uint8_t*)(cfg + off)));
+    return val;
+}
+
 uint16_t pci_read16(const pci_win_t* w, const pci_req_t* r, uint16_t off) {
     BUG_ON(off % 2 != 0);
     volatile void* sel_bus = pci_reg(w, r, off);

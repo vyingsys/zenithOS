@@ -49,12 +49,11 @@ uint8_t pci_find_cap(pci_dev_t* dev, uint8_t cap_id) {
     uint16_t status = pci_cfg_read16(dev->cfg, REG_STATUS);
     if(!(status & (1U << 4))) return 0;
     uint8_t off = pci_cfg_read8(dev->cfg, 0x34) & 0xFC;
-    for(uint8_t i = 0; i < 48 && off != 0; i++) {
+    for(uint8_t i = 0; i < 48 && off >= 0x40; i++) {
         uint8_t id = pci_cfg_read8(dev->cfg, off);
         if(id == cap_id) return off;
-        if(id == 0xFF) continue;
+        if(id == 0xFF) return 0;
         off = pci_cfg_read8(dev->cfg, off + 1) & 0xFC;
-        if(off < 0x40) continue;
     }
     return 0;
 }
@@ -137,8 +136,8 @@ pci_dev_t* pci_add_device(const pci_dev_t* dev) {
 void* pci_map_bar(pci_dev_t* dev, uint8_t bar) {
     if(bar > 5) return NULL;
     uint64_t size = dev->bars[bar].size;
-    if(size == 0 || (dev->bars[bar].flags & PCI_BAR_IO)) return NULL;
     uint64_t base = dev->bars[bar].base;
+    if(size == 0 || (base == 0) || (dev->bars[bar].flags & PCI_BAR_IO)) return NULL;
     return ioremap(base, size);
 }
 

@@ -52,10 +52,20 @@ uint32_t pci_read32(const pci_win_t* w, const pci_req_t* r, uint16_t off) {
     return val;
 }
 
+uint32_t pci_cfg_read32(const volatile uint8_t* cfg, uint16_t off) {
+    uint32_t val;
+    __asm__ volatile("movl %1, %0" : "=a"(val) : "m"(*(volatile uint32_t*)(cfg + off)));
+    return val;
+}
+
 void pci_write8(const pci_win_t* w, const pci_req_t* r, uint16_t off, uint8_t val) {
     volatile void* sel_bus = pci_reg(w, r, off);
     BUG_ON(sel_bus == NULL);
     __asm__ volatile("movb %1, %0" : "=m"(*(volatile uint8_t*)sel_bus) : "a"(val));
+}
+
+void pci_cfg_write8(volatile uint8_t* cfg, uint16_t off, uint8_t val) {
+    __asm__ volatile("movb %1, %0" : "=m"(*(volatile uint8_t*)(cfg + off)) : "a"(val));
 }
 
 void pci_write16(const pci_win_t* w, const pci_req_t* r, uint16_t off, uint16_t val) {
@@ -74,4 +84,8 @@ void pci_write32(const pci_win_t* w, const pci_req_t* r, uint16_t off, uint32_t 
     volatile void* sel_bus = pci_reg(w, r, off);
     BUG_ON(sel_bus == NULL);
     __asm__ volatile("movl %1, %0" : "=m"(*(volatile uint32_t*)sel_bus) : "a"(val));
+}
+
+void pci_cfg_write32(volatile uint8_t* cfg, uint16_t off, uint32_t val) {
+    __asm__ volatile("movl %1, %0" : "=m"(*(volatile uint32_t*)(cfg + off)) : "a"(val));
 }

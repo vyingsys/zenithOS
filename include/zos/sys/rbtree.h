@@ -4,9 +4,7 @@
 
 #include <stdint.h>
 #include <stddef.h>
-
-#define container_of(ptr, type, member) \
-((type *)((char *)(ptr) - offsetof(type, member)))
+#include "common.h"
 
 typedef enum { RB_RED, RB_BLACK } rb_color_t;
 

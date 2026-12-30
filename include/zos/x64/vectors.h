@@ -20,6 +20,7 @@ static inline bool vec_is_fixed(uint8_t vec) {
         case VEC_IPI_HALT: /* fallthrough */
         case VEC_IPI_CALL: /* fallthrough */
         case VEC_IPI_RESCHED: /* fallthrough */
+        case VEC_SPURIOUS: /* fallthrough */
             return true;
         default:
             return false;

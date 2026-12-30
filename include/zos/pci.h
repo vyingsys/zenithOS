@@ -3,6 +3,7 @@
 #define PCI_PUBLIC_H
 
 #include <stdint.h>
+#include <zos/compile/initcall.h>
 
 #define PCI_ANY_VENDOR 0xFFFF
 #define PCI_ANY_DEVICE 0xFFFF
@@ -15,6 +16,7 @@ typedef struct {
     uint32_t class_mask : 24;
     uintptr_t driver_data;
 } pci_device_id_t;
+#define PCI_DRIVER(driver) static int pci_driver_##driver(void) { return pci_register_driver(&(driver)); } device_initcall(pci_driver_##driver)
 
 typedef struct pci_dev_t pci_dev_t;
 typedef struct pci_driver_t {

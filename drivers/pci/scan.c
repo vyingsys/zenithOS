@@ -71,23 +71,13 @@ static void scan_bus(const pci_win_t* w, uint8_t bus, pci_dev_t* parent, uint64_
 }
 
 void scan_window(const pci_win_t* w) {
+    /**
+     * This is a fallback due to the fact that AML parsing is missing.
+     * In no way this is final, as it loses information such as bridge belonging.
+     */
     uint64_t passed[4] = {0};
-    pci_req_t req = {0};
-    req.bus = w->bus_start;
-    req.dev = 0;
-    req.func = 0;
-    uint8_t header_type = pci_read8(w, &req, REG_HEADER_TYPE);
-    uint16_t vendor_id = pci_read16(w, &req, REG_VENDOR_ID);
-    bool multifunction = header_type & 0x80;
-    if(vendor_id == 0xFFFF) multifunction = false;
-    if(multifunction) {
-        for(uint8_t i = 0; i < 8; i++) {
-            req.func = i;
-            vendor_id = pci_read16(w, &req, REG_VENDOR_ID);
-            if(vendor_id == 0xFFFF) continue;
-            uint16_t class =pci_read16(w, &req, REG_SUBCLASS);
-            if(class != 0x0600) continue;
-            scan_bus(w, w->bus_start + i, NULL, passed);
-        }
-    } else scan_bus(w, w->bus_start, NULL, passed);
+    for(uint32_t i = w->bus_start; i <= w->bus_end; i++) {
+        if(passed[i / 64] & (1ULL << (i % 64))) continue;
+        scan_bus(w, i, NULL, passed);
+    }
 }

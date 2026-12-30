@@ -286,7 +286,7 @@ static int ipi_init(void) {
     __atomic_store_n(&initialised, true, __ATOMIC_RELEASE);
     return 0;
 }
-postcore_initcall(ipi_init);
+arch_initcall(ipi_init);
 
 bool ipi_ready(void) {
     return __atomic_load_n(&initialised, __ATOMIC_ACQUIRE);

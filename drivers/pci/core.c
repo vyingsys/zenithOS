@@ -150,4 +150,4 @@ static int pci_init(void) {
     pci_print_dev();
     return 0;
 }
-arch_initcall(pci_init);
+subsys_initcall(pci_init);

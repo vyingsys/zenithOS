@@ -53,8 +53,6 @@ static void pci_bar_read(const pci_win_t* w, const pci_req_t* r, uint8_t bar_idx
     if(size != 0) {
         bar.base = base;
         bar.size = size;
-    } else {
-        bar.flags = 0;
     }
     *out = bar;
 }

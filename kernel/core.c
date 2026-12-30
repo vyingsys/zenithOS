@@ -51,8 +51,6 @@ void kmain(BootInfo* info) {
     #ifdef SLUB_STRESS_TEST
         slub_smp_test();
     #endif
-    extern int pci_init(void);
-    pci_init();
     printf("\n@iGoing into hlt");
     while(1) __asm__ volatile("hlt");
 }

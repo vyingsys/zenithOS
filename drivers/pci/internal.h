@@ -46,6 +46,7 @@ typedef struct pci_dev_t {
     uint8_t header_layout;
     pci_bar_t bars[6];
     volatile uint8_t* cfg;
+    pci_driver_t* driver;
     struct pci_dev_t* parent;
     struct pci_dev_t* next;
 } pci_dev_t;

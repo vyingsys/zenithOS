@@ -5,6 +5,7 @@
 #include <zos/sys/bug.h>
 #include <zos/mm/slub.h>
 #include <zos/string.h>
+#include <zos/compile/initcall.h>
 #include <zos/fb.h>
 #include "internal.h"
 #include <stdint.h>
@@ -14,8 +15,9 @@ static uint32_t win_count = 0;
 static pci_win_t* windows = NULL;
 static pci_dev_t* head = NULL;
 static pci_dev_t* tail = NULL;
+static pci_driver_t* list_head_driver;
 
-int pci_init(void) {
+static int pci_init(void) {
     const acpi_mcfg_info_t* mcfg = acpi_get_mcfg_info();
     if(mcfg == NULL) return -ENOENT;
     if(mcfg->entry_count == 0) {
@@ -44,6 +46,7 @@ int pci_init(void) {
     pci_print_dev();
     return 0;
 }
+arch_initcall(pci_init);
 
 pci_dev_t* pci_add_device(const pci_dev_t* dev) {
     if(dev == NULL) return NULL;
@@ -94,6 +97,32 @@ uint8_t pci_enable_irq(pci_dev_t* dev) {
     (void)dev;
     /* No implementation yet */
     return 0;
+}
+
+int pci_register_driver(pci_driver_t* driver) {
+    if(driver == NULL) return -EINVAL;
+    if(driver->probe == NULL) return -EINVAL;
+    driver->next = list_head_driver;
+    list_head_driver = driver;
+    for(pci_dev_t* d = head; d != NULL; d = d->next) {
+        if(d->driver != NULL) continue;
+        if(d->class != driver->class || d->subclass != driver->subclass || d->prog_if != driver->prog_if) continue;
+        int probe = driver->probe(d);
+        if(probe == 0) {
+            d->driver = driver;
+        } else {
+            printf("\n@w[PCI]: Driver %s failed to probe device [%02x:%02x.%x] (%d)", driver->name, d->bus, d->dev, d->func, probe);
+        }
+    }
+    return 0;
+}
+
+void* pci_map_bar(pci_dev_t* dev, uint8_t bar) {
+    if(bar > 5) return NULL;
+    uint64_t size = dev->bars[bar].size;
+    if(size == 0 || (dev->bars[bar].flags & PCI_BAR_IO)) return NULL;
+    uint64_t base = dev->bars[bar].base;
+    return ioremap(base, size);
 }
 
 void pci_print_dev(void) {

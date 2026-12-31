@@ -161,23 +161,25 @@ void* pci_map_bar(pci_dev_t* dev, uint8_t bar) {
     return ioremap(base, size);
 }
 
-void pci_print_dev(void) {
-    spin_lock(&pci_dev_lock);
-    pci_dev_t* d;
-    list_for_each_entry(d, &pci_list_dev_head, node) {
-        printf("\n@i[PCI]@t: [%02x:%02x.%x] %04x:%04x %02x%02x (Prog IF: %02x) (Header: %02x)",
-            d->bus, d->dev, d->func, d->vendor_id, d->device_id, d->class, d->subclass, d->prog_if, d->header_layout);
-        if(d->parent != NULL) {
-            printf("(parent: [%02x:%02x.%x])", d->parent->bus, d->parent->dev, d->parent->func);
+#ifdef PCI_DEBUG
+    void pci_print_dev(void) {
+        spin_lock(&pci_dev_lock);
+        pci_dev_t* d;
+        list_for_each_entry(d, &pci_list_dev_head, node) {
+            printf("\n@i[PCI]@t: [%02x:%02x.%x] %04x:%04x %02x%02x (Prog IF: %02x) (Header: %02x)",
+                d->bus, d->dev, d->func, d->vendor_id, d->device_id, d->class, d->subclass, d->prog_if, d->header_layout);
+            if(d->parent != NULL) {
+                printf("(parent: [%02x:%02x.%x])", d->parent->bus, d->parent->dev, d->parent->func);
+            }
+            for(uint8_t i = 0; i < 6; i++) {
+                if(d->bars[i].size == 0) continue;
+                printf("\n@i-> @tBAR%u\n    @iBase@t: %x | @iSize@t: %x | @iFlags@t: %x", i, d->bars[i].base, d->bars[i].size, d->bars[i].flags);
+                if(d->bars[i].flags & PCI_BAR_64BIT) i++;
+            }
         }
-        for(uint8_t i = 0; i < 6; i++) {
-            if(d->bars[i].size == 0) continue;
-            printf("\n@i-> @tBAR%u\n    @iBase@t: %x | @iSize@t: %x | @iFlags@t: %x", i, d->bars[i].base, d->bars[i].size, d->bars[i].flags);
-            if(d->bars[i].flags & PCI_BAR_64BIT) i++;
-        }
+        spin_unlock(&pci_dev_lock);
     }
-    spin_unlock(&pci_dev_lock);
-}
+#endif
 
 static int pci_init(void) {
     spin_init(&pci_dev_lock);
@@ -207,7 +209,9 @@ static int pci_init(void) {
         }
         scan_window(&windows[i]);
     }
-    pci_print_dev();
+    #ifdef PCI_DEBUG
+        pci_print_dev();
+    #endif
     return 0;
 }
 subsys_initcall(pci_init);

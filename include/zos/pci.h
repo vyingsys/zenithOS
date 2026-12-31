@@ -6,6 +6,7 @@
 #include <zos/compile/initcall.h>
 #include <zos/irq.h>
 #include <zos/x64/percpu.h>
+#include <zos/sys/list.h>
 
 #define PCI_ANY_VENDOR 0xFFFF
 #define PCI_ANY_DEVICE 0xFFFF
@@ -26,7 +27,7 @@ typedef struct pci_driver_t {
     const pci_device_id_t* id_table;
     int (*probe)(pci_dev_t* dev, const pci_device_id_t*);
     void (*remove)(pci_dev_t* dev);
-    struct pci_driver_t* next;
+    struct list_head node;
 } pci_driver_t;
 
 pci_dev_t* pci_find_class(uint8_t class, uint8_t subclass, uint8_t prog_if, pci_dev_t* from);

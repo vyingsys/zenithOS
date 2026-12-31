@@ -7,15 +7,17 @@
 #include <zos/string.h>
 #include <zos/compile/initcall.h>
 #include <zos/fb.h>
+#include <zos/spinlock.h>
 #include "internal.h"
 #include <stdint.h>
 #include <stddef.h>
 
 static uint32_t win_count = 0;
 static pci_win_t* windows = NULL;
-static pci_dev_t* head = NULL;
-static pci_dev_t* tail = NULL;
-static pci_driver_t* list_head_driver;
+static spinlock_t pci_dev_lock;
+static struct list_head pci_list_dev_head = LIST_HEAD_INIT(pci_list_dev_head);
+static spinlock_t pci_drv_lock;
+static struct list_head pci_list_driver_head = LIST_HEAD_INIT(pci_list_driver_head);
 
 void pci_enable_memory_space(pci_dev_t* dev) {
     uint16_t command = pci_cfg_read16(dev->cfg, REG_COMMAND);
@@ -59,11 +61,15 @@ uint8_t pci_find_cap(pci_dev_t* dev, uint8_t cap_id) {
 }
 
 pci_dev_t* pci_find_class(uint8_t class, uint8_t subclass, uint8_t prog_if, pci_dev_t* from) {
-    for(pci_dev_t* d = (from != NULL) ? from->next : head; d != NULL; d = d->next) {
+    spin_lock(&pci_dev_lock);
+    pci_dev_t* d = list_prepare_entry(from, &pci_list_dev_head, node);
+    list_for_each_entry_continue(d, &pci_list_dev_head, node) {
         if(d->class == class && d->subclass == subclass && d->prog_if == prog_if) {
+            spin_unlock(&pci_dev_lock);
             return d;
         }
     }
+    spin_unlock(&pci_dev_lock);
     return NULL;
 }
 
@@ -80,15 +86,22 @@ static const pci_device_id_t* pci_match_id(const pci_device_id_t* table, const p
 }
 
 static int pci_bind(pci_dev_t* dev, pci_driver_t* drv) {
-    if(dev->driver != NULL) return -EBUSY;
     const pci_device_id_t* id = pci_match_id(drv->id_table, dev);
     if(id == NULL) return -ENODEV;
+    spin_lock(&pci_drv_lock);
+    if(dev->driver != NULL) {
+        spin_unlock(&pci_drv_lock);
+        return -EBUSY;
+    }
     dev->driver = drv;
+    spin_unlock(&pci_drv_lock);
     int ret = drv->probe(dev, id);
     if(ret != 0) {
         printf("\n@w[PCI]: Driver %s failed to probe device [%02x:%02x.%x] (%d)", drv->name, dev->bus, dev->dev, dev->func, (int64_t)ret);
+        spin_lock(&pci_drv_lock);
         dev->driver = NULL;
         dev->drvdata = NULL;
+        spin_unlock(&pci_drv_lock);
     }
     return ret;
 }
@@ -97,14 +110,24 @@ int pci_register_driver(pci_driver_t* driver) {
     if(driver == NULL) return -EINVAL;
     if(driver->probe == NULL) return -EINVAL;
     if(driver->id_table == NULL) return -EINVAL;
-    for(pci_driver_t* drv = list_head_driver; drv != NULL; drv = drv->next) {
-        if(drv == driver) return -EEXIST;
+    spin_lock(&pci_drv_lock);
+    pci_driver_t* drv;
+    list_for_each_entry(drv, &pci_list_driver_head, node) {
+        if(drv == driver) {
+            spin_unlock(&pci_drv_lock);
+            return -EEXIST;
+        }
     }
-    driver->next = list_head_driver;
-    list_head_driver = driver;
-    for(pci_dev_t* d = head; d != NULL; d = d->next) {
+    list_add_tail(&driver->node, &pci_list_driver_head);
+    spin_unlock(&pci_drv_lock);
+    spin_lock(&pci_dev_lock);
+    pci_dev_t* d;
+    list_for_each_entry(d, &pci_list_dev_head, node) {
+        spin_unlock(&pci_dev_lock);
         pci_bind(d, driver);
+        spin_lock(&pci_dev_lock);
     }
+    spin_unlock(&pci_dev_lock);
     return 0;
 }
 
@@ -116,14 +139,17 @@ pci_dev_t* pci_add_device(const pci_dev_t* dev) {
         return NULL;
     }
     memcpy(slot, dev, sizeof(pci_dev_t));
-    slot->next = NULL;
-    if(head == NULL) {
-        head = slot;
-    } else tail->next = slot;
-    tail = slot;
-    for(pci_driver_t* drv = list_head_driver; drv != NULL; drv = drv->next) {
-        if(pci_bind(slot, drv) == 0) break;
+    spin_lock(&pci_dev_lock);
+    list_add_tail(&slot->node, &pci_list_dev_head);
+    spin_unlock(&pci_dev_lock);
+    spin_lock(&pci_drv_lock);
+    pci_driver_t* drv;
+    list_for_each_entry(drv, &pci_list_driver_head, node) {
+        spin_unlock(&pci_drv_lock);
+        if(pci_bind(slot, drv) == 0) return slot;
+        spin_lock(&pci_drv_lock);
     }
+    spin_unlock(&pci_drv_lock);
     return slot;
 }
 
@@ -136,7 +162,9 @@ void* pci_map_bar(pci_dev_t* dev, uint8_t bar) {
 }
 
 void pci_print_dev(void) {
-    for(pci_dev_t* d = head; d != NULL; d = d->next) {
+    spin_lock(&pci_dev_lock);
+    pci_dev_t* d;
+    list_for_each_entry(d, &pci_list_dev_head, node) {
         printf("\n@i[PCI]@t: [%02x:%02x.%x] %04x:%04x %02x%02x (Prog IF: %02x) (Header: %02x)",
             d->bus, d->dev, d->func, d->vendor_id, d->device_id, d->class, d->subclass, d->prog_if, d->header_layout);
         if(d->parent != NULL) {
@@ -148,9 +176,12 @@ void pci_print_dev(void) {
             if(d->bars[i].flags & PCI_BAR_64BIT) i++;
         }
     }
+    spin_unlock(&pci_dev_lock);
 }
 
 static int pci_init(void) {
+    spin_init(&pci_dev_lock);
+    spin_init(&pci_drv_lock);
     const acpi_mcfg_info_t* mcfg = acpi_get_mcfg_info();
     if(mcfg == NULL) return -ENOENT;
     if(mcfg->entry_count == 0) {

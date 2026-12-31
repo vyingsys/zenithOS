@@ -5,6 +5,7 @@
 #include <stdint.h>
 #include <zos/pci.h>
 #include <zos/x64/percpu.h>
+#include <zos/sys/list.h>
 
 #define REG_VENDOR_ID 0x0000
 #define REG_DEVICE_ID 0x0002
@@ -68,8 +69,8 @@ typedef struct pci_dev_t {
     volatile uint8_t* cfg;
     pci_driver_t* driver;
     void* drvdata;
+    struct list_head node;
     struct pci_dev_t* parent;
-    struct pci_dev_t* next;
 } pci_dev_t;
 
 volatile void* pci_reg(const pci_win_t* w, const pci_req_t* r, uint16_t off);

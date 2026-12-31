@@ -57,7 +57,8 @@ void cpu_pat_init(void) {
         uint64_t pat = compute_pat();
         wrmsr(MSR_IA32_PAT, pat);
     } else {
-        printf("\n@f[CPU]: CPU does not have PAT capability");
+        printf("\n@f[KRNL]: CPU does not have PAT capability");
+        panic("cpu: missing cpu capability");
     }
 }
 

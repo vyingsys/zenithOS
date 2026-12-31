@@ -4,6 +4,7 @@
 
 #include <stdint.h>
 #include <zos/pci.h>
+#include <zos/x64/percpu.h>
 
 #define REG_VENDOR_ID 0x0000
 #define REG_DEVICE_ID 0x0002
@@ -39,6 +40,19 @@ typedef struct {
     uint8_t flags;
 } pci_bar_t;
 
+typedef enum {
+    PCI_DEV_IRQ_NONE = 0,
+    PCI_DEV_IRQ_MSI = 1,
+    PCI_DEV_IRQ_MSIX = 2,
+} pci_irq_mode_t;
+
+typedef struct {
+    uint32_t addr_lo;
+    uint32_t addr_hi;
+    uint32_t data;
+    uint32_t vector_ctrl;
+} pci_msix_entry_t;
+
 typedef struct pci_dev_t {
     uint16_t segment;
     uint8_t bus, dev, func;
@@ -46,6 +60,10 @@ typedef struct pci_dev_t {
     uint8_t prog_if, subclass, class;
     uint8_t header_layout;
     uint8_t msi_cap, msix_cap;
+    pci_irq_mode_t irq_mode;
+    percpu_t* target;
+    uint8_t vec;
+    volatile pci_msix_entry_t* msix_table;
     pci_bar_t bars[6];
     volatile uint8_t* cfg;
     pci_driver_t* driver;

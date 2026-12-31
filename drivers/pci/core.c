@@ -67,12 +67,6 @@ pci_dev_t* pci_find_class(uint8_t class, uint8_t subclass, uint8_t prog_if, pci_
     return NULL;
 }
 
-uint8_t pci_enable_irq(pci_dev_t* dev) {
-    (void)dev;
-    /* No implementation yet */
-    return 0;
-}
-
 static const pci_device_id_t* pci_match_id(const pci_device_id_t* table, const pci_dev_t* dev) {
     uint32_t dev_class = (dev->class << 16) | (dev->subclass << 8) | (dev->prog_if);
     for(const pci_device_id_t* id = table; id->vendor_id != 0 || id->device_id != 0 || id->class_mask != 0 ; id++) {

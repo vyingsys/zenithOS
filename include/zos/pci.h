@@ -4,6 +4,8 @@
 
 #include <stdint.h>
 #include <zos/compile/initcall.h>
+#include <zos/irq.h>
+#include <zos/x64/percpu.h>
 
 #define PCI_ANY_VENDOR 0xFFFF
 #define PCI_ANY_DEVICE 0xFFFF
@@ -43,9 +45,10 @@ void pci_enable_bus_master(pci_dev_t* dev);
 void pci_disable_bus_master(pci_dev_t* dev);
 void* pci_map_bar(pci_dev_t* dev, uint8_t bar);
 int pci_register_driver(pci_driver_t* driver);
-/**
- * @return 0 -> Failure (No vector available/No MSI/MSI-X capability)
- */
-uint8_t pci_enable_irq(pci_dev_t* dev);
+/* No holding lock or IF = 0 when calling pci_request_irq() */
+/* If device has MSI-X capabilities, then the driver must first enable Memory Space */
+/* The driver is free to call pci_enable_bus_master whenever it can, but no interrupts arrive until it does */
+int pci_request_irq(pci_dev_t* dev, const irq_desc_t* desc, percpu_t* target);
+void pci_free_irq(pci_dev_t* dev);
 
 #endif

@@ -4,6 +4,7 @@
 
 #include <stdint.h>
 
+void calibrate_tsc(void);
 uint64_t rdtsc(void);
 uint64_t timeout_us(uint32_t us);
 uint64_t timeout_ms(uint32_t ms);

@@ -4,7 +4,6 @@
 #include <zos/x64/cpuid.h>
 #include <zos/panic.h>
 #include <zos/string.h>
-#include <zos/fb.h>
 
 static bool initialised = false;
 
@@ -74,7 +73,6 @@ static void cpu_features_init(void) {
     memcpy(&vendor[4], &out.edx, 4);
     memcpy(&vendor[8], &out.ecx, 4);
     vendor[12] = '\0';
-    printf("\n@s[CPUID]: Vendor: %s", vendor);
     if(strcmp(vendor, "GenuineIntel") == 0) {
         features.vendor = CPU_VENDOR_INTEL;
     } else if(strcmp(vendor, "AuthenticAMD") == 0) {

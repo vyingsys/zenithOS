@@ -29,6 +29,7 @@ static uint8_t g_kernel_stack[KERNEL_STACK_SIZE] __attribute__((aligned(16)));
 
 void kmain(BootInfo* info) {
     fb_init(info);
+    clear_screen();
     percpu_t* bsp = smp_get_percpu(0);
     bsp->self = bsp;
     bsp->cpu_id = 0;
@@ -36,7 +37,6 @@ void kmain(BootInfo* info) {
     cpu_set_online(bsp);
     
     interrupts_init(bsp);
-    clear_screen();
     printf("@s[zOS]: Booting...");
     printf("\n@s[zOS]: Reported Kernel Data:\n [PhysBase]: %x\n [Size]: %x", info->KernelPhysBase, info->KernelSize);
 

@@ -6,7 +6,7 @@
 
 void calibrate_tsc(void);
 uint64_t rdtsc(void);
-uint64_t timeout_us(uint32_t us);
-uint64_t timeout_ms(uint32_t ms);
+uint64_t timeout_us(uint64_t us);
+uint64_t timeout_ms(uint64_t ms);
 
 #endif

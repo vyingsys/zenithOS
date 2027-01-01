@@ -168,6 +168,7 @@ int smp_init(const BootInfo* info) {
         printf("\n@f[SMP]: Could not unmap!");
         return -ENOMEM;
     }
+    tsc_sync_check();
     #ifdef IPI_TEST
         ipi_selftest();
     #endif

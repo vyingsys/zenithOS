@@ -12,6 +12,7 @@
 #define MSR_IA32_KERNEL_GS_BASE 0xC0000102
 #define MSR_IA32_TSC_AUX        0xC0000103
 #define MSR_IA32_APIC_BASE      0x1B
+#define MSR_IA32_TSC_ADJUST     0x3B
 
 static inline void wrmsr(uint32_t msr, uint64_t val) {
     uint32_t lo = (uint32_t)val;

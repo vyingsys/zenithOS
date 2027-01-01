@@ -81,6 +81,7 @@ void cpu_pat_init(void) {
 void msr_init(percpu_t* cpu) {
     cpu_cr0_init();
     cpu_cr4_init();
+    cpu_fpu_init();
     cpu_efer_init();
     cpu_pat_init();
     cpu_syscall_init(cpu);

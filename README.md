@@ -161,12 +161,12 @@ make FPA_SELFTEST=true IPI_TEST=true
 
 ## Roadmap
 
-In progress: PCIe driver.
+In progress: kernel threads and a scheduler.
 
 Later, in no fixed order: 
 
-- xHCI, NMVe and ext4 drivers.
-- kernel threads and a scheduler;
+- Fix PCI driver binding race;
+- xHCI, NMVe and ext4 drivers;
 - user space and synchronisation primitives.
 
 ## License

@@ -58,6 +58,14 @@ static void cpu_feature_ext_1(void) {
     }
 }
 
+static void cpu_feature_ext_7(void) {
+    cpuid_regs_t out = {};
+    if(cpuid_has_leaf(0x80000007)) {
+        cpuid_count(0x80000007, 0, &out);
+        if(out.edx  & (1ULL << 8)) features.invariant_tsc = true;
+    }
+}
+
 static void cpu_features_init(void) {
     char vendor[13];
     cpuid_regs_t out = {};
@@ -75,6 +83,7 @@ static void cpu_features_init(void) {
     cpu_feature_leaf_1();
     cpu_feature_leaf_7();
     cpu_feature_ext_1();
+    cpu_feature_ext_7();
 }
 
 void cpuid_setup(void) {

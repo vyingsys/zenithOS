@@ -2,6 +2,8 @@
 #include <zos/tsc.h>
 #include <stdint.h>
 #include <zos/lapic.h>
+#include <zos/panic.h>
+#include <zos/x64/cpuid.h>
 
 static uint8_t g_tsc_calibrated = 0;
 static uint64_t g_tsc_per_us = 0;
@@ -14,6 +16,8 @@ uint64_t rdtsc(void) {
 }
 
 static void calibrate_tsc(void) {
+    const cpu_features_t* features = cpu_features();
+    if(!features->invariant_tsc) panic("cpu: cpu does not have Invariant TSC");
     uint64_t old_tsc = rdtsc();
     sleep_ms(10U);
     uint64_t new_tsc = rdtsc();

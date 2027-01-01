@@ -57,6 +57,7 @@ sudo pacman -Syu --needed base-devel nasm gnu-efi libisoburn
   - `PAT`
   - `CLFLUSH`
   - `CPUID`
+  - `InvariantTSC`
 - UEFI firmware, with Secure Boot disabled
 - ACPI 2.0 or later
 - HPET, used to calibrate the local APIC timer

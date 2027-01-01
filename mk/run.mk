@@ -20,11 +20,10 @@ qemu: all
 	@if [ -c /dev/kvm ] && [ -r /dev/kvm ] && [ -w /dev/kvm ] && qemu-system-x86_64 -accel help 2>/dev/null | grep -q '\bkvm\b'; then \
 		echo "[QEMU]: KVM available"; \
 		ACCEL="-enable-kvm"; \
-		CPU_FLAGS="host"; \
+		CPU_FLAGS="host,+invtsc"; \
 	else \
-		echo "[QEMU]: KVM not available, using TCG"; \
-		ACCEL="-accel tcg,thread=multi"; \
-		CPU_FLAGS="max"; \
+		echo "[QEMU]: ERROR: KVM not available! TCG is not supported: InvariantTSC is a must!"; \
+		exit 1; \
 	fi; \
 	qemu-system-x86_64 \
 		$$ACCEL \

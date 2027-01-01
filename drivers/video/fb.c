@@ -88,6 +88,7 @@ void printf(const char* str, ...) {
             switch(*ptr) {
                 case 'x': {
                     char out[32];
+                    print("0x");
                     print(format_hex(va_arg(args, uint64_t), min_digits, out));
                     break;
                 }

@@ -62,11 +62,6 @@ void cpu_efer_init(void) {
     wrmsr(MSR_IA32_EFER, efer);
 }
 
-void cpu_syscall_init(percpu_t* cpu) {
-    wrmsr(MSR_IA32_GS_BASE, (uint64_t)cpu);
-    wrmsr(MSR_IA32_KERNEL_GS_BASE, 0);
-}
-
 void cpu_pat_init(void) {
     const cpu_features_t* features = cpu_features();
     if(features->pat) {
@@ -78,11 +73,10 @@ void cpu_pat_init(void) {
     }
 }
 
-void msr_init(percpu_t* cpu) {
+void msr_init(void) {
     cpu_cr0_init();
     cpu_cr4_init();
     cpu_fpu_init();
     cpu_efer_init();
     cpu_pat_init();
-    cpu_syscall_init(cpu);
 }

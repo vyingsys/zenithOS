@@ -24,8 +24,10 @@ static irq_desc_list_t irq_bsp;
 static void cpu_setup(percpu_t* cpu) {
     gdt_init_table(cpu);
     gdt_load(cpu);
+    wrmsr(MSR_IA32_GS_BASE, (uint64_t)cpu);
+    wrmsr(MSR_IA32_KERNEL_GS_BASE, 0);
     cpuid_setup();
-    msr_init(cpu);
+    msr_init();
     idt_load();
     cpu_set_initialised(cpu);
 }

@@ -5,7 +5,6 @@
 #include <stdint.h>
 #include <zos/x64/msr.h>
 
-struct percpu_t;
-void msr_init(struct percpu_t* cpu);
+void msr_init(void);
 
 #endif

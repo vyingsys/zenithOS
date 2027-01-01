@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
 #include "msr.h"
+#include <zos/x64/msr.h>
 #include <zos/x64/percpu.h>
 #include <zos/paging/pat.h>
 #include <zos/x64/segments.h>

@@ -85,7 +85,9 @@ void tsc_sync_check(void) {
     for_each_cpu(cpu, &cpu_online_mask) {
         if(get_percpu()->cpu_id == (uint32_t)cpu) continue;
         tsc_info_t info = tsc_sync_measure((uint32_t)cpu);
-        printf("\n@i[TSC]:@t [%u] Uncert: %x | Off: %d", cpu, info.best_uncert, info.best_off);
+        #ifdef TSC_LOG
+            printf("\n@i[TSC]:@t [%u] Uncert: %x | Off: %d", cpu, info.best_uncert, info.best_off);
+        #endif
         if(__builtin_llabs(info.best_off) > info.best_uncert) {
             const cpu_features_t* features = cpu_features();
             if(!features->tsc_adjust) {
@@ -95,7 +97,7 @@ void tsc_sync_check(void) {
                 panic("tsc: could not send sync ipi");
             }
             info = tsc_sync_measure((uint32_t)cpu);
-            printf("\n@w[TSC]:@t AFTER FIX: [%u] Uncert: %x | Off: %d", cpu, info.best_uncert, info.best_off);
+            printf("\n@w[TSC]:@t After sync: [%u] Uncert: %x | Off: %d", cpu, info.best_uncert, info.best_off);
             if(__builtin_llabs(info.best_off) > info.best_uncert) {
                 panic("tsc: could not adjust tsc");
             }

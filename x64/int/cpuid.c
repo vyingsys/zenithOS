@@ -37,6 +37,7 @@ static void cpu_feature_leaf_7(void) {
     if(cpuid_has_leaf(7)) {
         cpuid_count(7, 0, &out);
         if(out.ebx & 1) features.fsgsbase = true;
+        if(out.ebx & (1ULL << 1)) features.tsc_adjust = true;
         if(out.ebx & (1ULL << 7)) features.smep = true;
         if(out.ebx & (1ULL << 10)) features.invpcid = true;
         if(out.ebx & (1ULL << 20)) features.smap = true;

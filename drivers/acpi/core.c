@@ -128,7 +128,7 @@ void acpi_release_table(const sdt_t* table) {
     }
 }
 
-static int acpi_init(uint64_t rsdp_phys) {
+int acpi_init(uint64_t rsdp_phys) {
     if(acpi_xsdt != NULL) return -EEXIST;
     uint64_t xsdt = 0;
     int ret = acpi_validate_rsdp(rsdp_phys, &xsdt);
@@ -155,11 +155,6 @@ static int acpi_init(uint64_t rsdp_phys) {
     }
     return 0;
 }
-
-static int acpi_start(void) {
-    return acpi_init(boot_info()->RsdpAddress);
-}
-core_initcall(acpi_start);
 
 static int early_parse_cpu_nr(uint64_t rsdp_phys) {
     int ret = -EINVAL;

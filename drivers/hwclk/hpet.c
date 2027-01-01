@@ -9,7 +9,6 @@
 #include <zos/compile/limits.h>
 #include <zos/panic.h>
 #include <zos/sys/error.h>
-#include <zos/compile/initcall.h>
 
 #define HPET_CAPABILITY_REG 0x000
 #define HPET_CONFIG_REG 0x010
@@ -20,10 +19,6 @@
 static volatile uint64_t* hpet_base = NULL;
 static uint32_t hpet_period = 0;
 static bool counter_is_64bit = false;
-
-bool hpet_available(void) {
-    return hpet_base != NULL;
-}
 
 #define MICROSEC2TICKS(us) (((uint64_t)(us) * 1000000000ULL) / hpet_period)
 
@@ -36,7 +31,6 @@ static void hpet_write(uint64_t reg, uint64_t val) {
 }
 
 void hpet_wait_us(uint64_t us) {
-    if(hpet_base == NULL) panic("hpet: calibration with NULL base");
     uint64_t mask = (counter_is_64bit) ? 0xFFFFFFFFFFFFFFFF : 0xFFFFFFFF;
     uint64_t prev = hpet_read(HPET_COUNTER_REG);
     uint64_t ticks = MICROSEC2TICKS(us);

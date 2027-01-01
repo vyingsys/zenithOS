@@ -289,7 +289,6 @@ static int lapic_start(void) {
 postcore_initcall(lapic_start);
 
 static int lapic_timer_setup(void) {
-    if(!hpet_available()) return -EIO;
     lapic_timer_calibrate();
     lapic_timer_register();
     lapic_timer_local_start(1000);

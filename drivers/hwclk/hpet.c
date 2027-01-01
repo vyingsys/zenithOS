@@ -53,25 +53,20 @@ void hpet_wait_ms(uint64_t ms) {
     hpet_wait_us(ms * 1000);
 }
 
-static bool hpet_init(void) {
+int hpet_init(void) {
     const acpi_hpet_info_t* hpet = acpi_get_hpet_info();
-    if(hpet == NULL) return false;
+    if(hpet == NULL) return -ENODEV;
     hpet_base = ioremap(hpet->phys, PAGE_SIZE);
     if(hpet_base == NULL) {
         printf("\n@f[HPET]: Could not remap HPET");
-        return false;
+        return -ENODEV;
     }
     uint64_t cap = hpet_read(HPET_CAPABILITY_REG);
     bool counter = cap & (1ULL << 13);
     uint32_t period = cap >> 32;
-    if((period == 0) || (period > 100000000)) return false;
+    if((period == 0) || (period > 100000000)) return -ENODEV;
     hpet_period = period;
     counter_is_64bit = counter;
     hpet_write(HPET_CONFIG_REG, (hpet_read(HPET_CONFIG_REG) | HPET_CFG_ENABLE) & ~HPET_CFG_LEGACY);
-    return true;
+    return 0;
 }
-
-static int hpet_start(void) {
-    return hpet_init() ? 0 : -ENODEV;
-}
-postcore_initcall(hpet_start);

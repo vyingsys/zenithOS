@@ -14,6 +14,7 @@
 #include <zos/acpi.h>
 #include <zos/lapic.h>
 #include <zos/hpet.h>
+#include <zos/tsc.h>
 #include <zos/ioapic.h>
 #include <zos/mm/init.h>
 #include <zos/compile/initcall.h>
@@ -42,6 +43,9 @@ void kmain(BootInfo* info) {
     early_mm_init(info, boot_info_slot());
     early_acpi_parse(boot_info()->RsdpAddress);
     if(!mm_init(boot_info())) panic("mm: init failure");
+    acpi_init(boot_info()->RsdpAddress);
+    if(hpet_init() < 0) panic("hpet: missing hpet");
+    calibrate_tsc();
     smp_setup();
     do_initcalls();
     if(smp_init(boot_info()) < 0) panic("smp: init failure");

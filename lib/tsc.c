@@ -26,11 +26,11 @@ void calibrate_tsc(void) {
 }
 
 uint64_t timeout_us(uint32_t us) {
-    if(g_tsc_calibrated == 0) calibrate_tsc();
-    return __builtin_ia32_rdtsc() + (g_tsc_per_us * (uint64_t)us);
+    if(g_tsc_calibrated == 0) panic("tsc: tsc not calibrated");
+    return rdtsc() + (g_tsc_per_us * (uint64_t)us);
 }
 
 uint64_t timeout_ms(uint32_t ms) {
-    if(g_tsc_calibrated == 0) calibrate_tsc();
+    if(g_tsc_calibrated == 0) panic("tsc: tsc not calibrated");
     return (timeout_us(ms * 1000));
 }

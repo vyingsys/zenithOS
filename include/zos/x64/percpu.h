@@ -58,13 +58,4 @@ static inline bool cpu_is_online(percpu_t* cpu) {
     return cpumask_test_cpu(cpu->cpu_id, &cpu_online_mask);
 }
 
-/* Function specific to CPUs with rdpid flag active.
- * Causes #UD on CPUs with rdpid flag inactive .
- * Valid only after msr_init(): TSC_AUX is 0 on boot */
-static inline uint32_t get_cpu_id(void) {
-    uint32_t cpu_id;
-    asm volatile("rdpid %0" : "=r"(cpu_id));
-    return cpu_id;
-}
-
 #endif

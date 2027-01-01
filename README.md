@@ -50,8 +50,6 @@ sudo pacman -Syu --needed base-devel nasm gnu-efi libisoburn
 ### Target machine
 
 - x86-64 processor with a local APIC and support for the following flags:
-  - `RDTSCP`
-  - `RDPID`
   - `NX`
   - `CX8`
   - `PAT`

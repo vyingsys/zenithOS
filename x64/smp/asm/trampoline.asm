@@ -70,6 +70,7 @@ long64_entry:
     mov cr0, rax
     mov rax, [rel trampoline_cr4]
     mov cr4, rax
+    xor edx, edx
     mov ecx, 0xC0000080
     mov eax, [rel trampoline_efer]
     wrmsr

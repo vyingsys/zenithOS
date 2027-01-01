@@ -160,7 +160,7 @@ int smp_init(const BootInfo* info) {
         }
         if(!cpu_is_online(cpu)) {
             lapic_send_ipi(IPI_TARGET_ONE, madt_cpu->apic_id, IPI_MODE_INIT, 0);
-            printf("@f [%u]", cpu_id);
+            printf("@f ([%u] - %x)", cpu_id, mailbox->status);
         }
         cpu_id++;
     }

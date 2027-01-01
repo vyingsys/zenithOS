@@ -49,6 +49,10 @@ void hpet_wait_us(uint64_t us) {
     }
 }
 
+void hpet_wait_ms(uint64_t ms) {
+    hpet_wait_us(ms * 1000);
+}
+
 static bool hpet_init(void) {
     const acpi_hpet_info_t* hpet = acpi_get_hpet_info();
     if(hpet == NULL) return false;

@@ -15,9 +15,9 @@ KERNEL_ASM_OBJS := $(patsubst ./%.asm, $(BUILD_DIR)/%.o, $(KERNEL_ASM_SRCS))
 KERNEL_OBJS := $(KERNEL_C_OBJS) $(KERNEL_S_OBJS) $(KERNEL_ASM_OBJS) $(TRAMPOLINE_OBJ)
 
 KERNEL_CFLAGS = -ffreestanding -mno-red-zone -fno-stack-protector -fno-pic \
-                -Wall -Wextra -Iinclude -I. -Ix64 -g -mcmodel=kernel -mno-sse -mno-sse2 \
-                -mno-mmx -mno-sse3 -mno-ssse3 -mno-sse4 -mno-sse4.1 -mno-sse4.2 \
-                -mno-avx -mno-avx2 -mgeneral-regs-only -fno-builtin \
+				-Wall -Wextra -Iinclude -I. -Ix64 -g -mcmodel=kernel -mno-sse -mno-sse2 \
+				-mno-mmx -mno-sse3 -mno-ssse3 -mno-sse4 -mno-sse4.1 -mno-sse4.2 \
+				-mno-avx -mno-avx2 -mgeneral-regs-only -fno-builtin \
 				-fno-pie -fno-asynchronous-unwind-tables \
 				-fno-strict-aliasing -fno-omit-frame-pointer \
 				-fstack-clash-protection -Wframe-larger-than=2048\

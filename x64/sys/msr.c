@@ -32,6 +32,21 @@ void cpu_cr4_init(void) {
     __asm__ volatile("mov %0, %%cr4" :: "r"(cr4) : "memory");
 }
 
+void cpu_fpu_init(void) {
+    const cpu_features_t* features = cpu_features();
+    if (features->xsave) {
+        uint64_t cr4;
+        __asm__ volatile("mov %%cr4, %0" : "=r"(cr4));
+        cr4 |= CR4_OSXSAVE;
+        __asm__ volatile("mov %0, %%cr4" :: "r"(cr4));
+        uint32_t xcr0 = features->avx ? 0x7 : 0x3;
+        __asm__ volatile("xsetbv" :: "c"(0), "a"(xcr0), "d"(0));
+    }
+    __asm__ volatile("fninit");
+    uint32_t mxcsr = 0x1F80;
+    __asm__ volatile("ldmxcsr %0" :: "m"(mxcsr));
+}
+
 #define EFER_SCE (1ULL << 0)
 #define EFER_NXE (1ULL << 11)
 

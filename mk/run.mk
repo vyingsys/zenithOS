@@ -34,6 +34,7 @@ qemu: all
 		-m 4G \
 		-drive if=pflash,format=raw,readonly=on,file=/usr/share/edk2/x64/OVMF_CODE.4m.fd \
 		-drive if=pflash,format=raw,file=iso/qemu/OVMF_VARS.fd \
+		-device qemu-xhci -device nvme,serial=ZOSNVME0000QT \
 		-drive file=fat:rw:iso/esp,format=raw,if=ide \
 		-serial stdio
 

@@ -209,8 +209,10 @@ void buddy_free(void* addr, uint8_t order) {
     spin_irqrestore(&zone->lock, rflags);
 }
 
-/* PageAdopt() writes page metadata without the zone lock: the range must not
- * be reachable by the allocator yet (boot, or freshly retired memory). */
+/* PageAdopt() writes page metadata without the zone lock. This is safe only
+ * if nobody owns the range yet: not in a free list, not allocated.
+ * A concurrent _merge() may still read this metadata, but it ignores these
+ * pages because PageAdopt() leaves PGFL_FREE clear. */
 void buddy_donate(uint64_t phys_start, uint64_t phys_end) {
     uint64_t start_pfn = PHYS2PFN(phys_start);
     uint64_t end_pfn = PHYS2PFN(phys_end);

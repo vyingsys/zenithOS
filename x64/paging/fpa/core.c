@@ -7,6 +7,8 @@
 #include <zos/spinlock.h>
 #include <zos/compile/limits.h>
 #include <zos/sys/error.h>
+#include <zos/ipi.h>
+#include <zos/sys/bug.h>
 #include "fpa.h"
 #include "core.h"
 #include "../tlb.h"
@@ -239,6 +241,7 @@ static int __pt_map(page_root_t* root, uint64_t virt, uint64_t phys, uint64_t si
 }
 
 int pt_map(page_root_t* root, uint64_t virt, uint64_t phys, uint64_t size, const page_attribute_t* attr) {
+    BUG_ON(ipi_ready() && !(read_rflags() & RFLAGS_IF));
     if((virt | phys | size) & (PAGE_SIZE - 1)) return -EINVAL;
     if(virt + size < virt || phys + size < phys) return -EINVAL;
     if(size == 0) return -EINVAL;
@@ -252,6 +255,7 @@ int pt_map(page_root_t* root, uint64_t virt, uint64_t phys, uint64_t size, const
 }
 
 int pt_unmap(page_root_t* root, uint64_t virt, uint64_t size) {
+    BUG_ON(ipi_ready() && !(read_rflags() & RFLAGS_IF));
     tlb_batch_t b = TLB_BATCH_INIT;
     uint64_t rflags = spin_irqsave(&root->lock);
     int ret = __pt_unmap(root, virt, size, &b);
@@ -263,6 +267,7 @@ int pt_unmap(page_root_t* root, uint64_t virt, uint64_t size) {
 
 /* DOES NOT WORK FOR USER PAGES */
 bool pt_protect(page_root_t* root, uint64_t virt, uint64_t size, const page_attribute_t* attr) {
+    BUG_ON(ipi_ready() && !(read_rflags() & RFLAGS_IF));
     if((virt | size) & (PAGE_SIZE - 1)) return false;
     if(size == 0) return false;
     if(virt + size < virt) return false;

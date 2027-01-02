@@ -112,6 +112,10 @@ static bool pt_split(uint64_t* entry, pt_level_t level) {
 /* Caller must hold lock */
 static void reclaim_one(page_root_t* root, uint64_t a, pt_level_t level, tlb_batch_t* b) {
     if(level == PT_LEVEL_PT) return;
+    /* Never reclaim higher-half tables: another core may repopulate the entry
+     * before our TLB shootdown reaches it, and then access the new mapping
+     * through a stale paging-structure cache entry pointing to the old table. */
+    if(PML4_INDEX(a) >= 256) return;
     pt_level_t lvl = PT_LEVEL_PT;
     uint64_t* e = walk(root->pml4, a, level, false, &lvl);
     if(lvl != level) return;
@@ -195,6 +199,11 @@ static int __pt_map(page_root_t* root, uint64_t virt, uint64_t phys, uint64_t si
         if(reached_level != lvl) {
             ret = -EEXIST;
             goto out;
+        }
+        if(lvl == PT_LEVEL_PDPT && PTE_IS_PRESENT(*entry) && !(*entry & PG_SIZE) && !table_is_empty(table_from_entry(*entry, lvl))) {
+            lvl = PT_LEVEL_PD;
+            sz = PAGE_SIZE_2MB;
+            entry = walk(root->pml4, virt, lvl, true, &reached_level);
         }
         if(!PTE_IS_PRESENT(*entry)) {
             pte_set(entry, phys | flags_to_entry(attr, lvl));

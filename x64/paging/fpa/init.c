@@ -250,6 +250,36 @@ static void build_kernel_map(const BootInfo* info) {
                 panic("fpa: selftest leaked memory");
             }
         }
+        printf("@s [5]");
+        {
+            uint64_t pages = buddy_available_pages();
+            uint64_t V = 0xFFFFFFF000000000;
+            bool retb = false;
+            ret = pt_map(get_fpa_root(), V, 0, PAGE_SIZE, &attr);
+            if(ret != 0) panic("fpa: selftest failed on map");
+            ret = pt_unmap(get_fpa_root(), V, PAGE_SIZE);
+            if(ret != 0) panic("fpa: selftest failed on unmap");
+            ret = pt_map(get_fpa_root(), V, 0, PAGE_SIZE_1G, &attr);
+            if(ret != 0) panic("fpa: selftest failed on 1G map");
+            retb = pt_translate(get_fpa_root(), V, &out);
+            if(!retb) panic("fpa: selftest failed on translate of V");
+            if(out != 0) {
+                printf("\n@f[FPA]: SELFTEST FAILED! WRONG OUT: %x", out);
+                panic("fpa: selftest failed on translate of V: wrong out");
+            }
+            retb = pt_translate(get_fpa_root(), V + PAGE_SIZE_1G - 1, &out);
+            if(!retb) panic("fpa: selftest failed on translate of V + 1G - 1");
+            if(out != PAGE_SIZE_1G - 1) {
+                printf("\n@f[FPA]: SELFTEST FAILED! WRONG OUT: %x", out);
+                panic("fpa: selftest failed on translate of V + 1G - 1: wrong out");
+            }
+            ret = pt_unmap(get_fpa_root(), V, PAGE_SIZE_1G);
+            if(ret != 0) panic("fpa: selftest failed on clean up unmap");
+            if(buddy_available_pages() != pages - 1) {
+                printf("\n@f[FPA]: LEAKED MEMORY! %x vs %x", buddy_available_pages(), pages);
+                panic("fpa: selftest leaked memory");
+            }
+        }
         printf("\n@s[FPA]: Selftest passed");
     }
 #endif
